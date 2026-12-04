@@ -16,7 +16,7 @@
   <meta property="og:image" content="https://thegosth2014.github.io/deadlock-stats/overlay.png" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="theme-color" content="#39c5bb" />
-  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","name":"Deadlock Stats","url":"https://thegosth2014.github.io/deadlock-stats/","inLanguage":"fr","description":"Deadlock Stats : profil et historique complet de n'importe quel joueur Deadlock, tier list des héros (winrate, pickrate, KDA), meilleurs builds et conseiller de build contre l'équipe adverse. Gratuit, sur le web et en overlay Windows."},{"@type":"SoftwareApplication","name":"Deadlock Stats","operatingSystem":"Windows 10, Windows 11, Android","applicationCategory":"GameApplication","softwareVersion":"0.2.1","url":"https://thegosth2014.github.io/deadlock-stats/","downloadUrl":"https://github.com/thegosth2014/deadlock-stats/releases/latest/download/Deadlock-Stats-Setup-0.2.1.exe","offers":{"@type":"Offer","price":"0","priceCurrency":"EUR"},"description":"Overlay de stats pour le jeu Deadlock : profils, tier list des héros, builds et build conseillé selon les adversaires."}]}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","name":"Deadlock Stats","url":"https://thegosth2014.github.io/deadlock-stats/","inLanguage":"fr","description":"Deadlock Stats : profil et historique complet de n'importe quel joueur Deadlock, tier list des héros (winrate, pickrate, KDA), meilleurs builds et conseiller de build contre l'équipe adverse. Gratuit, sur le web et en overlay Windows."},{"@type":"SoftwareApplication","name":"Deadlock Stats","operatingSystem":"Windows 10, Windows 11, Android","applicationCategory":"GameApplication","softwareVersion":"0.3.0","url":"https://thegosth2014.github.io/deadlock-stats/","downloadUrl":"https://github.com/thegosth2014/deadlock-stats/releases/latest/download/Deadlock-Stats-Setup-0.3.0.exe","offers":{"@type":"Offer","price":"0","priceCurrency":"EUR"},"description":"Overlay de stats pour le jeu Deadlock : profils, tier list des héros, builds et build conseillé selon les adversaires."}]}</script>
   <meta http-equiv="Content-Security-Policy"
         content="default-src 'self'; img-src 'self' https: data:; style-src 'self' 'unsafe-inline'; connect-src https://api.deadlock-api.com; script-src 'self'" />
   <title>Deadlock Stats : stats, tier list des héros et builds Deadlock</title>
@@ -35,7 +35,8 @@
       <a href="#outils">Outils</a>
       <a href="#telephone">Sur téléphone</a>
       <a href="#appli">L'appli Windows</a>
-      <a class="site-cta" href="https://github.com/thegosth2014/deadlock-stats/releases/latest/download/Deadlock-Stats-Setup-0.2.1.exe">Télécharger</a>
+      <select id="siteLang" class="site-lang" data-lang-select="site" aria-label="Langue" title="Langue"></select>
+      <a class="site-cta" href="https://github.com/thegosth2014/deadlock-stats/releases/latest/download/Deadlock-Stats-Setup-0.3.0.exe">Télécharger</a>
     </nav>
   </header>
 
@@ -139,9 +140,7 @@
         <div class="card" data-desktop>
           <h3>Lecture de l'écran (adversaires)</h3>
           <div class="muted small" style="margin-bottom:8px">
-            Deadlock Stats reconnaît les portraits des héros dans la barre du haut du jeu, à partir d'une capture d'écran (comme OBS).
-            Rien n'est lu dans la mémoire du jeu. Les captures n'ont lieu qu'au début de la partie : une fois les adversaires reconnus, ils sont retenus et plus aucune capture n'est prise jusqu'à la partie suivante.
-            Le jeu doit être en <b>plein écran fenêtré</b>.
+            Deadlock Stats reconnaît les portraits des héros dans la barre du haut du jeu, à partir d'une capture d'écran (comme OBS). Rien n'est lu dans la mémoire du jeu. Les captures n'ont lieu qu'au début de la partie : une fois les adversaires reconnus, ils sont retenus et plus aucune capture n'est prise jusqu'à la partie suivante. Le jeu doit être en plein écran fenêtré.
           </div>
           <label class="check"><input id="setScreenRead" type="checkbox" /> Activer la lecture de l'écran</label>
           <div id="visionStatus" class="small" style="margin:6px 0"></div>
@@ -205,22 +204,23 @@
         </div>
 
         <div class="card">
-          <h3>Données</h3>
+          <h3>Langue</h3>
+          <div class="field">
+            <label for="setUiLang">Langue de l'interface</label>
+            <select id="setUiLang" data-lang-select="auto"></select>
+          </div>
           <div class="field">
             <label for="setLang">Langue des noms (héros, items)</label>
-            <select id="setLang">
-              <option value="french">Français</option>
-              <option value="english">English</option>
-            </select>
+            <select id="setLang"></select>
           </div>
           <div class="field">
             <label for="setBuildLang">Langue des builds</label>
-            <select id="setBuildLang">
-              <option value="">Toutes</option>
-              <option value="French">Français</option>
-              <option value="English">Anglais</option>
-            </select>
+            <select id="setBuildLang"></select>
           </div>
+        </div>
+
+        <div class="card">
+          <h3>Données</h3>
           <div class="field">
             <label for="setPeriod">Période par défaut (tier list)</label>
             <select id="setPeriod">
@@ -263,6 +263,18 @@
     <div id="toast" class="toast"></div>
     <footer id="footer" data-desktop>Données : deadlock-api.com</footer>
   </div>
+  <script src="lang/en.js"></script>
+  <script src="lang/de.js"></script>
+  <script src="lang/es.js"></script>
+  <script src="lang/it.js"></script>
+  <script src="lang/pt.js"></script>
+  <script src="lang/pl.js"></script>
+  <script src="lang/cs.js"></script>
+  <script src="lang/ru.js"></script>
+  <script src="lang/uk.js"></script>
+  <script src="lang/tr.js"></script>
+  <script src="lang/fr.js"></script>
+  <script src="i18n.js"></script>
     <section class="site-phone" id="telephone">
     <div class="site-phone-text">
       <h2>Sur ton téléphone</h2>
@@ -270,7 +282,7 @@
         toujours à portée de main entre deux parties.</p>
       <div class="phone-actions">
         <button type="button" class="site-cta big" id="pwaInstall" hidden>Installer l'appli</button>
-        <a class="site-cta big ghost" href="https://github.com/thegosth2014/deadlock-stats/releases/download/v0.2.1/Deadlock-Stats-0.2.1.apk">Télécharger l'APK Android</a>
+        <a class="site-cta big ghost" href="https://github.com/thegosth2014/deadlock-stats/releases/download/v0.3.0/Deadlock-Stats-0.3.0.apk">Télécharger l'APK Android</a>
       </div>
       <div class="site-meta">APK : Android 7 ou plus récent. Android te demandera d'autoriser l'installation depuis ton navigateur.</div>
       <div class="site-meta" id="phoneHint">Sur Android : menu ⋮ du navigateur puis « Installer l'application ». Sur iPhone : Partager puis « Sur l'écran d'accueil ».</div>
@@ -286,8 +298,8 @@
         <li><b>Récap automatique</b> des 12 joueurs à la fin du match.</li>
         <li><b>Ctrl+Shift+D</b> pour l'afficher ou le cacher, mode fantôme, icône près de l'horloge.</li>
       </ul>
-      <a class="site-cta big" href="https://github.com/thegosth2014/deadlock-stats/releases/latest/download/Deadlock-Stats-Setup-0.2.1.exe">Télécharger pour Windows</a>
-      <div class="site-meta">Version 0.2.1 · 78 Mo · Windows 10 et 11 · rien n'est lu dans la mémoire du jeu</div>
+      <a class="site-cta big" href="https://github.com/thegosth2014/deadlock-stats/releases/latest/download/Deadlock-Stats-Setup-0.3.0.exe">Télécharger pour Windows</a>
+      <div class="site-meta"><span>Version 0.3.0 · 79 Mo</span> · <span>Windows 10 et 11 · rien n'est lu dans la mémoire du jeu</span></div>
     </div>
     <figure class="site-shot">
       <img src="overlay.png" width="500" height="688" alt="L'overlay Deadlock Stats en partie : build conseillé contre l'équipe adverse">

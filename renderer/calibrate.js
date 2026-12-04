@@ -1,6 +1,7 @@
 'use strict';
 
 const $ = (s) => document.querySelector(s);
+applyLanguage(new URLSearchParams(location.search).get('lang') || ''); // langue choisie dans l'overlay
 const stage = $('#stage'), ctx = stage.getContext('2d');
 const zoom = $('#zoom'), zctx = zoom.getContext('2d');
 const COLORS = { enemy: '#e12885', ally: '#39c5bb' };
@@ -104,7 +105,7 @@ function drawZoom() {
   const r = regions[mode];
   if (!img || !r || r.w < 4 || r.h < 4) { $('#zoomBox').style.display = 'none'; return; }
   $('#zoomBox').style.display = 'block';
-  $('#zoomTitle').textContent = mode === 'enemy' ? 'Zoom — portraits adverses' : 'Zoom — portraits alliés';
+  $('#zoomTitle').textContent = mode === 'enemy' ? t('Zoom — portraits adverses') : t('Zoom — portraits alliés');
   const pad = 0.15;
   const sx = r.x - r.w * pad / 6, sy = r.y - r.h * pad, sw = r.w * (1 + pad / 3), sh = r.h * (1 + 2 * pad);
   const z = Math.min(560 / sw, 220 / sh);
@@ -187,20 +188,20 @@ function scheduleTest() {
 }
 
 async function test() {
-  if (!img || !regions.enemy) { $('#msg').textContent = 'Encadre d\'abord les portraits adverses.'; return; }
-  $('#msg').textContent = 'Reconnaissance…';
+  if (!img || !regions.enemy) { $('#msg').textContent = t('Encadre d\'abord les portraits adverses.'); return; }
+  $('#msg').textContent = t('Reconnaissance…');
   try {
     results = await calib.detect(toFractions());
     const ok = (results.enemy || []).filter((r) => r && r.score >= 0.45).length;
-    $('#msg').textContent = `${ok}/6 adversaires reconnus`;
+    $('#msg').textContent = t('{n}/6 adversaires reconnus', { n: ok });
   } catch (err) {
-    $('#msg').textContent = 'Erreur : ' + err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+    $('#msg').textContent = t('Erreur : {err}', { err: errText(err) });
   }
   draw();
 }
 
 async function save() {
-  if (!img || !regions.enemy) { $('#msg').textContent = 'Encadre d\'abord les portraits adverses.'; return; }
+  if (!img || !regions.enemy) { $('#msg').textContent = t('Encadre d\'abord les portraits adverses.'); return; }
   await calib.save(toFractions());
 }
 

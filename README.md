@@ -8,6 +8,8 @@ communautaire [deadlock-api.com](https://deadlock-api.com).
 - Téléchargement : [dernière release](https://github.com/thegosth2014/deadlock-stats/releases/latest)
 - Android : APK dans les releases, Google Play bientôt ([publication](store/google-play.md))
 - Mode d'emploi complet : [README.txt](README.txt)
+- Langues : français, anglais, allemand (une langue = un fichier `renderer/lang/xx.js` ;
+  `node tools/i18n-keys.js --missing xx` liste les textes à traduire)
 
 Deadlock Stats n'est pas affilié à Valve.
 

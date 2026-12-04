@@ -22,7 +22,8 @@ const DEFAULTS = {
   hotkey: 'CommandOrControl+Shift+D',
   opacity: 1,
   alwaysOnTop: true,
-  assetLanguage: 'french', // noms des héros / items
+  uiLanguage: '',          // langue de l'interface, '' = celle du système
+  assetLanguage: '',       // noms des héros / items, '' = comme l'interface
   buildLanguage: '',       // '' = toutes les langues
   defaultPeriod: 7,
   defaultRank: '',
@@ -243,22 +244,34 @@ function showWindow() {
   win.focus();
 }
 
+// ---------- Langue (menu de l'icône, fenêtre de calibration) ----------
+// Mêmes traductions que l'interface : renderer/lang/xx.js, puis renderer/i18n.js
+globalThis.I18N_DICT = {};
+for (const f of fs.readdirSync(path.join(__dirname, 'renderer', 'lang'))) {
+  if (/^[a-z]{2}\.js$/.test(f)) globalThis.I18N_DICT[f.slice(0, 2)] = require(path.join(__dirname, 'renderer', 'lang', f));
+}
+const i18n = require('./renderer/i18n.js');
+const mt = (key, vars) => {
+  i18n.setLang(settings.uiLanguage || i18n.detectLang(app.getPreferredSystemLanguages?.() || [app.getLocale()]));
+  return i18n.t(key, vars);
+};
+
 // ---------- Zone de notification (icône près de l'horloge) ----------
 let tray = null;
 function buildTrayMenu() {
   if (!tray) return;
-  tray.setToolTip(game.running ? 'Deadlock Stats — jeu détecté' : 'Deadlock Stats');
+  tray.setToolTip(game.running ? `Deadlock Stats — ${mt('jeu détecté')}` : 'Deadlock Stats');
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: hidden || !win?.isVisible() ? 'Afficher l\'overlay' : 'Cacher l\'overlay', click: () => (hidden || !win.isVisible() ? showWindow() : setHidden(true)) },
-    { label: 'Voir le live', click: () => { showWindow(); win?.webContents.send('nav:tab', 'live'); } },
-    { label: 'Paramètres', click: () => { showWindow(); win?.webContents.send('nav:tab', 'settings'); } },
-    { label: settings.visionLocked ? `Adversaires retenus (${settings.visionLocked.enemy.length})` : 'Adversaires : pas encore lus', enabled: false },
-    { label: 'Relire l\'écran maintenant', enabled: !!settings.visionRegions?.enemy, click: () => visionTick(true) },
+    { label: hidden || !win?.isVisible() ? mt('Afficher l\'overlay') : mt('Cacher l\'overlay'), click: () => (hidden || !win.isVisible() ? showWindow() : setHidden(true)) },
+    { label: mt('Voir le live'), click: () => { showWindow(); win?.webContents.send('nav:tab', 'live'); } },
+    { label: mt('Paramètres'), click: () => { showWindow(); win?.webContents.send('nav:tab', 'settings'); } },
+    { label: settings.visionLocked ? mt('Adversaires retenus ({n})', { n: settings.visionLocked.enemy.length }) : mt('Adversaires : pas encore lus'), enabled: false },
+    { label: mt('Relire l\'écran maintenant'), enabled: !!settings.visionRegions?.enemy, click: () => visionTick(true) },
     { type: 'separator' },
-    { label: game.running ? '● Deadlock détecté' : '○ Deadlock non lancé', enabled: false },
-    { label: game.account ? `Compte Steam : ${game.account}` : 'Compte Steam non détecté', enabled: false },
+    { label: game.running ? mt('● Deadlock détecté') : mt('○ Deadlock non lancé'), enabled: false },
+    { label: game.account ? mt('Compte Steam : {id}', { id: game.account }) : mt('Compte Steam non détecté'), enabled: false },
     { type: 'separator' },
-    { label: 'Quitter', click: () => { app.isQuitting = true; app.quit(); } },
+    { label: mt('Quitter'), click: () => { app.isQuitting = true; app.quit(); } },
   ]));
 }
 function createTray() {
@@ -312,9 +325,17 @@ function sendGameState() {
   buildTrayMenu();
 }
 
+// Le compte Steam change rarement : on relit le registre toutes les minutes, pas à chaque tour
+let accountCheckedAt = 0;
+async function steamAccountCached() {
+  if (Date.now() - accountCheckedAt < 60e3) return game.account;
+  accountCheckedAt = Date.now();
+  return detectSteamAccount();
+}
+
 let firstPoll = true;
 async function pollGame() {
-  const [running, account] = await Promise.all([isDeadlockRunning(), detectSteamAccount()]);
+  const [running, account] = await Promise.all([isDeadlockRunning(), steamAccountCached()]);
   const started = running && !game.running;
   const changed = running !== game.running || account !== game.account;
   game.running = running;
@@ -328,6 +349,7 @@ async function pollGame() {
     // Deadlock Stats relancé en pleine partie : on garde les héros retenus il y a moins d'1 h
     const keep = firstPoll && settings.visionLocked && Date.now() - settings.visionLocked.at < 3600e3;
     if (!keep) rearmVision('jeu lancé');
+    else scheduleVision();
   }
   firstPoll = false;
   if (!running && changed) clearTimeout(vstate.timer);
@@ -371,6 +393,7 @@ ipcMain.handle('settings:set', (_e, patch) => {
   if (visionChanged) { if (settings.screenRead) visionTick(); else clearTimeout(vstate.timer); }
   applyWindowSettings();
   saveSettings();
+  if ('uiLanguage' in patch) buildTrayMenu(); // menu de l'icône dans la nouvelle langue
   return { ...result, settings };
 });
 
@@ -457,13 +480,21 @@ ipcMain.on('win:quit', () => {
 //  - ensuite les héros sont RETENUS et plus aucune capture n'est prise
 //  - la lecture se réarme seulement pour la partie suivante : relance du jeu,
 //    fin de partie repérée dans l'historique, ou bouton « Relire l'écran »
+// Lecture de l'écran, réglée pour ne pas gêner le jeu :
+//  - début de partie (4 premières minutes après le réarmement) : une capture toutes les 6 s ;
+//  - ensuite (menus, file d'attente) : toutes les 15 s ;
+//  - héros retenus : une vérification toutes les 90 s, pour voir si la partie a changé.
+// (une capture coûte 0,3 à 0,7 s sous Windows : on en fait le moins possible pendant une partie)
 const VISION_FAST = 6000;
+const VISION_SLOW = 15000;
+const VISION_FAST_FOR = 4 * 60e3;
+const VISION_CHECK = 90e3;
 
 function lowerPriority() {
   const low = os.constants.priority.PRIORITY_BELOW_NORMAL;
   for (const m of app.getAppMetrics()) { try { os.setPriority(m.pid, low); } catch { /* ignoré */ } }
 }
-const vstate = { timer: null, busy: false, last: null, prevSet: null, emittedKey: null, templatesReady: null };
+const vstate = { timer: null, busy: false, last: null, prevSet: null, emittedKey: null, templatesReady: null, armedAt: Date.now(), misses: 0 };
 const portraitsDir = () => path.join(app.getPath('userData'), 'portraits');
 
 function heroesList() {
@@ -482,10 +513,53 @@ function ensureTemplates() {
 async function captureWithoutOverlay() {
   // Pour les tests : image imposée par variable d'environnement
   if (process.env.DEADSTATS_TEST_IMAGE) return nativeImage.createFromPath(process.env.DEADSTATS_TEST_IMAGE);
-  const protect = win && win.isVisible();
+  // On ne cache l'overlay que s'il recouvre les portraits : sinon Windows recompose l'écran pour rien
+  const protect = winAlive() && win.isVisible() && overlayCoversPortraits();
   if (protect) { win.setContentProtection(true); await new Promise((r) => setTimeout(r, 60)); }
   try { return await vision.captureScreen(); }
-  finally { if (protect) win.setContentProtection(false); }
+  finally { if (protect && winAlive()) win.setContentProtection(false); }
+}
+
+function overlayCoversPortraits() {
+  const regs = [settings.visionRegions?.enemy, settings.visionRegions?.ally].filter(Boolean);
+  if (!regs.length) return true;
+  const d = screen.getPrimaryDisplay().bounds, w = win.getBounds();
+  return regs.some((r) => {
+    const x = d.x + r.x * d.width, y = d.y + r.y * d.height, rw = r.w * d.width, rh = r.h * d.height;
+    return w.x < x + rw && w.x + w.width > x && w.y < y + rh && w.y + w.height > y;
+  });
+}
+
+// Héros retenus : la barre du haut montre-t-elle encore les mêmes adversaires ?
+// Deux vérifications ratées de suite (menu, nouvelle partie) : on réarme pour la partie suivante.
+async function visionCheckLocked() {
+  vstate.timer = null;
+  if (!settings.visionLocked || !settings.screenRead || !game.running || !settings.visionRegions?.enemy) return;
+  if (!vstate.busy) {
+    vstate.busy = true;
+    let rearm = false;
+    try {
+      await ensureTemplates();
+      const shot = await captureWithoutOverlay();
+      const res = await vision.detect(shot, { enemy: settings.visionRegions.enemy });
+      const seen = confidentIds(res.enemy);
+      const kept = seen.filter((e) => settings.visionLocked.enemy.includes(e)).length;
+      vstate.misses = kept >= 2 ? 0 : vstate.misses + 1;
+      rearm = vstate.misses >= 2;
+    } catch (e) {
+      if (process.env.DEADSTATS_DEBUG) console.log('[vision] vérification', e);
+    } finally { vstate.busy = false; }
+    if (rearm) return rearmVision('portraits-changed');
+  }
+  vstate.timer = setTimeout(visionCheckLocked, VISION_CHECK);
+}
+function scheduleVision() {
+  clearTimeout(vstate.timer);
+  vstate.timer = null;
+  if (!settings.screenRead || !game.running || !settings.visionRegions?.enemy) return;
+  if (settings.visionLocked) { vstate.timer = setTimeout(visionCheckLocked, VISION_CHECK); return; }
+  const fast = Date.now() - vstate.armedAt < VISION_FAST_FOR;
+  vstate.timer = setTimeout(() => visionTick(), fast ? VISION_FAST : VISION_SLOW);
 }
 
 const confidentIds = (slots) => slots.filter((s) => s && s.score >= 0.45).map((s) => s.heroId);
@@ -501,7 +575,8 @@ function rearmVision(reason) {
   settings.visionLocked = null;
   saveSettings();
   vstate.prevSet = null; vstate.emittedKey = null;
-  win?.webContents.send('vision:rearmed', reason);
+  vstate.armedAt = Date.now(); vstate.misses = 0;
+  if (winAlive()) win.webContents.send('vision:rearmed', reason);
   buildTrayMenu();
   visionTick();
 }
@@ -509,8 +584,8 @@ function rearmVision(reason) {
 async function visionTick(force = false) {
   clearTimeout(vstate.timer);
   vstate.timer = null;
-  // Héros déjà retenus pour cette partie : plus aucune capture (sauf demande manuelle)
-  if (settings.visionLocked && !force) return;
+  // Héros déjà retenus pour cette partie : seulement la vérification lente (sauf demande manuelle)
+  if (settings.visionLocked && !force) return scheduleVision();
   // « Relire l'écran » marche dès que c'est calibré ; la lecture auto, seulement en jeu
   const active = !!settings.visionRegions?.enemy && (force || (settings.screenRead && game.running));
   if (active && !vstate.busy) {
@@ -528,8 +603,9 @@ async function visionTick(force = false) {
       if (enemy.length >= 4 && (same || force)) {
         // Détection faite : on retient les héros et on arrête les captures
         lockHeroes(enemy, ally);
+        vstate.misses = 0;
         win?.webContents.send('vision:result', { enemy, ally, forced: force, locked: true });
-        return;
+        return scheduleVision();
       } else if (force) {
         win?.webContents.send('vision:result', { enemy, ally, forced: true, weak: true });
       }
@@ -540,8 +616,8 @@ async function visionTick(force = false) {
   } else if (force && !settings.visionRegions?.enemy) {
     win?.webContents.send('vision:result', { error: 'pas encore calibrée (⚙ → Calibrer)' });
   }
-  // Pas encore sûr : on réessaie au début de partie (seulement si le jeu tourne)
-  if (settings.screenRead && !settings.visionLocked && game.running) vstate.timer = setTimeout(() => visionTick(), VISION_FAST);
+  // Pas encore sûr : on réessaie (seulement si le jeu tourne), vite au début puis plus lentement
+  scheduleVision();
 }
 
 ipcMain.handle('vision:scanNow', () => { visionTick(true); return true; });
@@ -573,7 +649,7 @@ async function openCalibration(delaySec = 5) {
     webPreferences: { preload: path.join(__dirname, 'calibrate-preload.js'), contextIsolation: true, sandbox: true },
   });
   calibWin.setAlwaysOnTop(true, 'screen-saver');
-  calibWin.loadFile(path.join(__dirname, 'renderer', 'calibrate.html'));
+  calibWin.loadFile(path.join(__dirname, 'renderer', 'calibrate.html'), { query: { lang: i18n.LANGS[settings.uiLanguage] ? settings.uiLanguage : i18n.detectLang(app.getPreferredSystemLanguages?.() || [app.getLocale()]) } });
   calibWin.on('closed', () => { calibWin = null; calibImage = null; });
 }
 
@@ -584,7 +660,7 @@ ipcMain.handle('calib:get', () => ({
 }));
 ipcMain.handle('calib:open', async () => {
   const r = await dialog.showOpenDialog(calibWin, {
-    title: 'Ouvrir une capture d\'écran du jeu',
+    title: mt('Ouvrir une capture d\'écran du jeu'),
     filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg'] }], properties: ['openFile'],
   });
   if (r.canceled || !r.filePaths[0]) return null;

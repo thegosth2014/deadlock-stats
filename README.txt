@@ -47,6 +47,7 @@ Onglets
       * façon de cacher l'overlay : masquer, réduire à la barre, ou mode fantôme
         (transparent, les clics passent au jeu), avec masquage auto quand tu cliques
         dans le jeu ;
+      * langue de l'interface (français, anglais, allemand ; automatique selon Windows),
       * langue des noms et des builds, période et rang par défaut, nombre de matchs,
         rafraîchissement du direct.
 
@@ -122,7 +123,7 @@ En ligne (GitHub Pages)
   - Le bouton Télécharger pointe vers la dernière release GitHub du dépôt.
   - Pour mettre le site à jour, reconstruis-le avec l'adresse de la release, puis commit et push :
 
-      $env:DEADSTATS_DOWNLOAD_URL = 'https://github.com/thegosth2014/deadlock-stats/releases/latest/download/Deadlock-Stats-Setup-0.2.1.exe'
+      $env:DEADSTATS_DOWNLOAD_URL = 'https://github.com/thegosth2014/deadlock-stats/releases/latest/download/Deadlock-Stats-Setup-0.3.0.exe'
       npm run build:web
 
   - Nouvelle version de l'appli (signée par SignPath) : change « version » dans

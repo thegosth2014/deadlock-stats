@@ -13,13 +13,13 @@ const dur = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(
 const souls = (n) => (n / 1000).toFixed(1) + 'k';
 const ago = (unix) => {
   const m = Math.floor((Date.now() / 1000 - unix) / 60);
-  if (m < 60) return `il y a ${m} min`;
-  if (m < 1440) return `il y a ${Math.floor(m / 60)} h`;
-  return `il y a ${Math.floor(m / 1440)} j`;
+  if (m < 60) return t('il y a {n} min', { n: m });
+  if (m < 1440) return t('il y a {n} h', { n: Math.floor(m / 60) });
+  return t('il y a {n} j', { n: Math.floor(m / 1440) });
 };
 const sinceDays = (d) => Math.floor((Date.now() / 1000 - d * 86400) / 3600) * 3600;
-const loading = (el, t = 'Chargement…') => (el.innerHTML = `<div class="msg">${t}</div>`);
-const fail = (el, e) => (el.innerHTML = `<div class="msg err">${esc(e.message || e)}</div>`);
+const loading = (el, txt = t('Chargement…')) => (el.innerHTML = `<div class="msg">${txt}</div>`);
+const fail = (el, e) => (el.innerHTML = `<div class="msg err">${esc(errText(e))}</div>`);
 const sum = (arr, f) => arr.reduce((s, x) => s + f(x), 0);
 
 function parseAccountId(q) {
@@ -37,7 +37,7 @@ function parseAccountId(q) {
 const assets = { heroes: new Map(), items: new Map(), ranks: new Map() };
 
 async function loadAssets() {
-  const lang = `language=${encodeURIComponent(S.assetLanguage || 'english')}`;
+  const lang = `language=${encodeURIComponent(S.assetLanguage || assetLangFor(LANG))}`;
   const [heroes, items, ranks] = await Promise.all([
     dl.get(`/v1/assets/heroes?only_active=true&${lang}`),
     dl.get(`/v1/assets/items/by-type/upgrade?${lang}`),
@@ -51,13 +51,13 @@ async function loadAssets() {
   ranks.forEach((r) => assets.ranks.set(r.tier, r));
 }
 
-const hero = (id) => assets.heroes.get(id) || { name: `Héros #${id}`, images: {} };
+const hero = (id) => assets.heroes.get(id) || { name: t('Héros #{id}', { id }), images: {} };
 const heroIcon = (id) => {
   const im = hero(id).images || {};
   return im.icon_image_small_webp || im.icon_image_small || im.icon_hero_card || '';
 };
 function rankInfo(badge) {
-  if (!badge) return { name: 'Non classé', img: '' };
+  if (!badge) return { name: t('Non classé'), img: '' };
   const tier = Math.floor(badge / 10), sub = badge % 10;
   const r = assets.ranks.get(tier);
   if (!r) return { name: `Badge ${badge}`, img: '' };
@@ -71,7 +71,7 @@ function itemTile(id, extraTitle = '') {
   const it = assets.items.get(id);
   if (!it) return '';
   const img = it.shop_image_small || it.shop_image_webp || it.shop_image || it.image_webp || it.image || '';
-  const title = `${it.name}${it.cost ? ` (${it.cost} âmes)` : ''}${extraTitle} — clique pour la description`;
+  const title = `${it.name}${it.cost ? ` (${t('{n} âmes', { n: it.cost })})` : ''}${extraTitle} — ${t('clique pour la description')}`;
   return `<div class="item ${esc(it.item_slot_type)}" data-item="${Number(id)}" role="button" tabindex="0" title="${esc(title)}"><img src="${esc(img)}" alt="${esc(it.name)}"></div>`;
 }
 
@@ -106,8 +106,8 @@ function itemStat(it, key) {
 }
 
 function itemSheet(it) {
-  const head = [ITEM_SLOTS[it.item_slot_type], it.item_tier ? `Tier ${it.item_tier}` : '',
-    it.cost ? `${Number(it.cost).toLocaleString('fr-FR')} âmes` : ''].filter(Boolean).join(' · ');
+  const head = [ITEM_SLOTS[it.item_slot_type] && t(ITEM_SLOTS[it.item_slot_type]), it.item_tier ? t('Tier {n}', { n: it.item_tier }) : '',
+    it.cost ? t('{n} âmes', { n: Number(it.cost).toLocaleString(LOCALE()) }) : ''].filter(Boolean).join(' · ');
   const sections = (Array.isArray(it.tooltip_sections) ? it.tooltip_sections : []).map((s) => {
     const body = (s.section_attributes || []).map((a) => {
       const keys = [...new Set([...(a.important_properties || []), ...(a.properties || []), ...(a.elevated_properties || [])])];
@@ -115,18 +115,18 @@ function itemSheet(it) {
       const text = a.loc_string ? `<p class="idesc">${safeItemText(a.loc_string)}</p>` : '';
       return text + (stats ? `<div class="istats">${stats}</div>` : '');
     }).join('');
-    return body ? `<div class="isec"><div class="isec-name ${esc(s.section_type)}">${esc(ITEM_SECTIONS[s.section_type] || s.section_type || '')}</div>${body}</div>` : '';
+    return body ? `<div class="isec"><div class="isec-name ${esc(s.section_type)}">${esc(ITEM_SECTIONS[s.section_type] ? t(ITEM_SECTIONS[s.section_type]) : s.section_type || '')}</div>${body}</div>` : '';
   }).join('');
   // Pas de sections détaillées : on se rabat sur la description simple
   const fallback = it.description?.desc ? `<p class="idesc">${safeItemText(it.description.desc)}</p>` : '';
   const img = it.shop_image_small || it.shop_image_webp || it.shop_image || it.image_webp || it.image || '';
   return `<div class="ipop-card" role="dialog" aria-modal="true" aria-label="${esc(it.name)}" tabindex="-1">
-      <button class="ipop-close" type="button" aria-label="Fermer">×</button>
+      <button class="ipop-close" type="button" aria-label="${esc(t('Fermer'))}">×</button>
       <div class="ipop-head">
         <div class="item ${esc(it.item_slot_type)}"><img src="${esc(img)}" alt=""></div>
         <div><div class="ipop-name">${esc(it.name)}</div><div class="muted small">${esc(head)}</div></div>
       </div>
-      ${sections || fallback || '<p class="muted">Pas de description pour cet item.</p>'}
+      ${sections || fallback || `<p class="muted">${t('Pas de description pour cet item.')}</p>`}
     </div>`;
 }
 
@@ -199,7 +199,7 @@ dl.onAnim((a) => {
 dl.onState(({ hidden, mode }) => {
   // En mode réduit, le bouton — sert à redéplier l'overlay
   $('#hideBtn').textContent = hidden && mode === 'mini' ? '▢' : '—';
-  $('#hideBtn').title = hidden && mode === 'mini' ? 'Déplier' : 'Cacher';
+  $('#hideBtn').title = hidden && mode === 'mini' ? t('Déplier') : t('Cacher');
 });
 $('#quitBtn').addEventListener('click', () => dl.quit());
 $('#opacity').addEventListener('input', (e) => saveSetting({ opacity: Number(e.target.value) }));
@@ -220,7 +220,7 @@ function bindPlayerLinks(root) {
 const navStack = []; // pile de navigation de l'onglet Joueur
 function navigate(fn) { navStack.push(fn); fn(); }
 function backButton() {
-  return navStack.length > 1 ? '<button class="back" id="backBtn">← Retour</button>' : '';
+  return navStack.length > 1 ? `<button class="back" id="backBtn">${t('← Retour')}</button>` : '';
 }
 function bindBack(view) {
   view.querySelector('#backBtn')?.addEventListener('click', () => { navStack.pop(); navStack[navStack.length - 1](); });
@@ -236,15 +236,15 @@ $('#searchForm').addEventListener('submit', async (e) => {
   const id = parseAccountId(q);
   if (id !== null) { results.innerHTML = ''; return showPlayer(id, true); }
 
-  loading(results, 'Recherche…');
+  loading(results, t('Recherche…'));
   try {
     const list = await dl.get(`/v1/players/steam-search?search_query=${encodeURIComponent(q.trim())}&limit=10`);
-    if (!list.length) return (results.innerHTML = '<div class="msg">Aucun joueur trouvé (il faut avoir joué récemment).</div>');
+    if (!list.length) return (results.innerHTML = `<div class="msg">${t('Aucun joueur trouvé (il faut avoir joué récemment).')}</div>`);
     results.innerHTML = `<div class="card">${list.map((p) => `
       <div class="result" data-id="${p.account_id}">
         <img src="${esc(p.avatarmedium || p.avatar)}" alt="">
         <div class="grow"><div>${esc(p.personaname)}</div>
-        <div class="muted small">${p.matches_played_last_30d} matchs / 30 j${p.countrycode ? ' · ' + esc(p.countrycode) : ''}</div></div>
+        <div class="muted small">${t('{n} matchs / 30 j', { n: p.matches_played_last_30d })}${p.countrycode ? ' · ' + esc(p.countrycode) : ''}</div></div>
       </div>`).join('')}</div>`;
     results.querySelectorAll('.result').forEach((r) =>
       r.addEventListener('click', () => { results.innerHTML = ''; showPlayer(Number(r.dataset.id), true); }));
@@ -264,7 +264,7 @@ function loadRecent() {
   return raw.filter((x) => x && Number.isSafeInteger(x.id) && x.id > 0 && !seen.has(x.id) && seen.add(x.id))
     .map((x) => ({
       id: x.id,
-      name: typeof x.name === 'string' && x.name.trim() ? x.name : `Joueur ${x.id}`,
+      name: typeof x.name === 'string' && x.name.trim() ? x.name : t('Joueur {id}', { id: x.id }),
       avatar: typeof x.avatar === 'string' && /^https:\/\//.test(x.avatar) ? x.avatar : '',
       t: Number(x.t) || 0,
     }))
@@ -277,7 +277,7 @@ function saveRecent(list) {
 function rememberPlayer(id, p) {
   if (!id || id === myId()) return;
   const list = loadRecent().filter((x) => x.id !== id);
-  list.unshift({ id, name: p.personaname || `Joueur ${id}`, avatar: p.avatarmedium || p.avatar || '', t: Date.now() });
+  list.unshift({ id, name: p.personaname || t('Joueur {id}', { id }), avatar: p.avatarmedium || p.avatar || '', t: Date.now() });
   saveRecent(list);
 }
 function drawRecent() {
@@ -285,12 +285,12 @@ function drawRecent() {
   const list = loadRecent().filter((x) => x.id !== myId()); // ton compte a pu être défini après coup
   if (!list.length) { box.innerHTML = ''; return; }
   box.innerHTML = `<div class="card recent">
-    <div class="recent-head"><h3>Recherches récentes</h3><button class="link-btn" id="recentClear" type="button">Tout effacer</button></div>
+    <div class="recent-head"><h3>${t('Recherches récentes')}</h3><button class="link-btn" id="recentClear" type="button">${t('Tout effacer')}</button></div>
     <div class="recent-list">${list.map((x) => `
-      <div class="recent-item" data-id="${x.id}" role="button" tabindex="0" title="Ouvrir le profil de ${esc(x.name)}">
+      <div class="recent-item" data-id="${x.id}" role="button" tabindex="0" title="${esc(t('Ouvrir le profil de {name}', { name: x.name }))}">
         ${x.avatar ? `<img src="${esc(x.avatar)}" alt="">` : '<span class="recent-noimg"></span>'}
         <span class="recent-name">${esc(x.name)}</span>
-        <button class="recent-del" type="button" data-del="${x.id}" title="Retirer de l'historique" aria-label="Retirer ${esc(x.name)}">×</button>
+        <button class="recent-del" type="button" data-del="${x.id}" title="${esc(t('Retirer de l\'historique'))}" aria-label="${esc(t('Retirer {name}', { name: x.name }))}">×</button>
       </div>`).join('')}</div>
   </div>`;
   box.querySelector('#recentClear').addEventListener('click', () => { saveRecent([]); drawRecent(); });
@@ -337,11 +337,11 @@ async function renderPlayer(id) {
       dl.get(`/v1/players/${id}/match-history`),
     ]);
     if (seq !== viewSeq) return; // un autre profil a été demandé entre-temps
-    const p = profiles[0] || { personaname: `Joueur ${id}`, avatarfull: '' };
+    const p = profiles[0] || { personaname: t('Joueur {id}', { id }), avatarfull: '' };
     rememberPlayer(id, p);
     const matches = [...hist].sort((a, b) => b.start_time - a.start_time);
     if (!matches.length) {
-      view.innerHTML = backButton() + '<div class="msg">Aucun match trouvé pour ce joueur (profil privé ?).</div>';
+      view.innerHTML = backButton() + `<div class="msg">${t('Aucun match trouvé pour ce joueur (profil privé ?).')}</div>`;
       return bindBack(view);
     }
 
@@ -372,47 +372,47 @@ async function renderPlayer(id) {
         <div class="profile">
           ${p.avatarfull ? `<img class="avatar" src="${esc(p.avatarfull)}" alt="">` : ''}
           <div class="grow">
-            <div class="name">${esc(p.personaname)} ${isMe ? '<span class="tag">Moi</span>' : ''}</div>
+            <div class="name">${esc(p.personaname)} ${isMe ? `<span class="tag">${t('Moi')}</span>` : ''}</div>
             <div class="rank">${r.img ? `<img src="${esc(r.img)}" alt="">` : ''}<span>${esc(r.name)}</span></div>
-            <div class="muted small">ID ${id} · ${career.n} matchs depuis le ${dateFr(first.start_time)}</div>
+            <div class="muted small">ID ${id} · ${t('{n} matchs depuis le {date}', { n: career.n, date: dateFr(first.start_time) })}</div>
           </div>
         </div>
-        <h3 style="margin-top:10px">Carrière</h3>
+        <h3 style="margin-top:10px">${t('Carrière')}</h3>
         <div class="stats-grid">
-          <div class="stat"><div class="v">${career.n}</div><div class="l">Matchs</div></div>
-          <div class="stat"><div class="v ${career.wr >= 0.5 ? 'w' : 'l'}">${pct(career.wr)}</div><div class="l">${career.w}V ${career.n - career.w}D</div></div>
+          <div class="stat"><div class="v">${career.n}</div><div class="l">${t('Matchs')}</div></div>
+          <div class="stat"><div class="v ${career.wr >= 0.5 ? 'w' : 'l'}">${pct(career.wr)}</div><div class="l">${t('{w}V {l}D', { w: career.w, l: career.n - career.w })}</div></div>
           <div class="stat"><div class="v">${kda(career.k, career.d, career.a)}</div><div class="l">KDA</div></div>
-          <div class="stat"><div class="v">${Math.round(career.time / 3600)} h</div><div class="l">Temps de jeu</div></div>
+          <div class="stat"><div class="v">${Math.round(career.time / 3600)} h</div><div class="l">${t('Temps de jeu')}</div></div>
         </div>
         <div class="form-line small">
-          <span class="muted">Forme (${form.n} derniers) :</span>
-          <b class="${form.wr >= 0.5 ? 'w' : 'l'}">${pct(form.wr)}</b> · KDA ${kda(form.k, form.d, form.a)} · ${souls(form.souls)} âmes
+          <span class="muted">${t('Forme ({n} derniers) :', { n: form.n })}</span>
+          <b class="${form.wr >= 0.5 ? 'w' : 'l'}">${pct(form.wr)}</b> · KDA ${kda(form.k, form.d, form.a)} · ${t('{n} âmes', { n: souls(form.souls) })}
           <div class="dots">${matches.slice(0, recentN).map((m) => `<i class="${isWin(m) ? 'w' : 'l'}"></i>`).join('')}</div>
         </div>
         <div class="row" style="margin:10px 0 0">
-          ${isMe ? '' : '<button class="btn" id="setMeBtn">Définir comme mon compte</button>'}
-          <button class="btn" id="syncBtn" title="Redemande l'historique complet à Steam (1 fois par heure max)">↻ Synchroniser l'historique</button>
+          ${isMe ? '' : `<button class="btn" id="setMeBtn">${t('Définir comme mon compte')}</button>`}
+          <button class="btn" id="syncBtn" title="${esc(t('Redemande l\'historique complet à Steam (1 fois par heure max)'))}">${t('↻ Synchroniser l\'historique')}</button>
         </div>
       </div>
 
-      <div class="card"><h3>Héros joués (${heroRows.length}) <span class="muted small">— clique pour filtrer</span></h3>
+      <div class="card"><h3>${t('Héros joués ({n})', { n: heroRows.length })} <span class="muted small">${t('— clique pour filtrer')}</span></h3>
         <div id="heroRows"></div>
-        ${heroRows.length > 6 ? '<button class="back" id="moreHeroes">Voir tous les héros ▾</button>' : ''}
+        ${heroRows.length > 6 ? `<button class="back" id="moreHeroes">${t('Voir tous les héros ▾')}</button>` : ''}
       </div>
 
       <div class="card">
-        <h3>Historique complet</h3>
+        <h3>${t('Historique complet')}</h3>
         <div class="row">
-          <select id="fHero"><option value="">Tous les héros</option>
+          <select id="fHero"><option value="">${t('Tous les héros')}</option>
             ${heroRows.map((h) => `<option value="${h.hid}">${esc(hero(h.hid).name)} (${h.n})</option>`).join('')}</select>
-          <select id="fResult"><option value="">Tous</option><option value="w">Victoires</option><option value="l">Défaites</option></select>
-          <select id="fMode"><option value="">Tous modes</option><option value="ranked">Classé</option><option value="unranked">Non classé</option></select>
+          <select id="fResult"><option value="">${t('Tous')}</option><option value="w">${t('Victoires')}</option><option value="l">${t('Défaites')}</option></select>
+          <select id="fMode"><option value="">${t('Tous modes')}</option><option value="ranked">${t('Classé')}</option><option value="unranked">${t('Non classé')}</option></select>
         </div>
         <div id="fSummary" class="muted small" style="margin-bottom:6px"></div>
         <div id="matchList"></div>
         <div class="row" id="moreRow" style="margin:8px 0 0">
-          <button class="btn" id="moreBtn">Afficher 50 de plus</button>
-          <button class="btn" id="allBtn">Tout afficher</button>
+          <button class="btn" id="moreBtn">${t('Afficher {n} de plus', { n: 50 })}</button>
+          <button class="btn" id="allBtn">${t('Tout afficher')}</button>
         </div>
       </div>`;
 
@@ -422,7 +422,7 @@ async function renderPlayer(id) {
       view.querySelector('#heroRows').innerHTML = (showAllHeroes ? heroRows : heroRows.slice(0, 6)).map((h) => `
         <div class="line clickable" data-hero="${h.hid}">
           <img class="hero-ico" src="${esc(heroIcon(h.hid))}" alt="">
-          <div class="grow">${esc(hero(h.hid).name)}<div class="muted small">${h.n} matchs · ${Math.round(h.time / 3600)} h · dernier ${ago(h.last)}</div></div>
+          <div class="grow">${esc(hero(h.hid).name)}<div class="muted small">${t('{n} matchs · {h} h · dernier {ago}', { n: h.n, h: Math.round(h.time / 3600), ago: ago(h.last) })}</div></div>
           <div class="num ${h.wr >= 0.5 ? 'w' : 'l'}">${pct(h.wr)}</div>
           <div class="num">${kda(h.k, h.d, h.a)}</div>
         </div>`).join('');
@@ -434,7 +434,7 @@ async function renderPlayer(id) {
     };
     view.querySelector('#moreHeroes')?.addEventListener('click', (e) => {
       showAllHeroes = !showAllHeroes;
-      e.target.textContent = showAllHeroes ? 'Réduire ▴' : 'Voir tous les héros ▾';
+      e.target.textContent = showAllHeroes ? t('Réduire ▴') : t('Voir tous les héros ▾');
       drawHeroes();
     });
     drawHeroes();
@@ -453,8 +453,8 @@ async function renderPlayer(id) {
         (!fm || (fm === 'ranked') === isRanked(m)));
       const a = agg(list);
       view.querySelector('#fSummary').textContent = list.length
-        ? `${list.length} matchs · ${pct(a.wr)} de victoires · KDA ${kda(a.k, a.d, a.a)}`
-        : 'Aucun match pour ces filtres.';
+        ? t('{n} matchs · {wr} de victoires · KDA {kda}', { n: list.length, wr: pct(a.wr), kda: kda(a.k, a.d, a.a) })
+        : t('Aucun match pour ces filtres.');
 
       // Totaux par mois (sur toute la liste filtrée, pas seulement la page affichée)
       const monthKey = (t) => { const d = new Date(t * 1000); return `${d.getFullYear()}-${d.getMonth()}`; };
@@ -472,12 +472,12 @@ async function renderPlayer(id) {
           cur = k;
           const mo = months.get(k);
           html += `<div class="month-head"><span>${monthFr(m.start_time)}</span>
-            <span class="muted">${mo.n} matchs · <span class="${mo.w / mo.n >= 0.5 ? 'w' : 'l'}">${pct(mo.w / mo.n)}</span></span></div>`;
+            <span class="muted">${t('{n} matchs', { n: mo.n })} · <span class="${mo.w / mo.n >= 0.5 ? 'w' : 'l'}">${pct(mo.w / mo.n)}</span></span></div>`;
         }
         html += `<div class="line clickable ${isWin(m) ? 'win' : 'loss'}" data-match="${m.match_id}">
           <img class="hero-ico" src="${esc(heroIcon(m.hero_id))}" alt="">
           <div class="grow">${esc(hero(m.hero_id).name)}
-            <div class="muted small">${dateFr(m.start_time)} · ${dur(m.match_duration_s)}${isRanked(m) ? ' · classé' : ''}${m.ranked_delta ? ` · ${m.ranked_delta > 0 ? '+' : ''}${m.ranked_delta}` : ''}</div></div>
+            <div class="muted small">${dateFr(m.start_time)} · ${dur(m.match_duration_s)}${isRanked(m) ? ' · ' + t('classé') : ''}${m.ranked_delta ? ` · ${m.ranked_delta > 0 ? '+' : ''}${m.ranked_delta}` : ''}</div></div>
           <div class="num">${m.player_kills}/${m.player_deaths}/${m.player_assists}</div>
           <div class="num muted">${souls(m.net_worth)}</div>
         </div>`;
@@ -487,8 +487,8 @@ async function renderPlayer(id) {
       ml.querySelectorAll('[data-match]').forEach((el) =>
         el.addEventListener('click', () => navigate(() => renderMatch(Number(el.dataset.match), id))));
       view.querySelector('#moreRow').style.display = list.length > shown ? '' : 'none';
-      view.querySelector('#moreBtn').textContent = `Afficher ${Math.min(50, list.length - shown)} de plus`;
-      view.querySelector('#allBtn').textContent = `Tout afficher (${list.length})`;
+      view.querySelector('#moreBtn').textContent = t('Afficher {n} de plus', { n: Math.min(50, list.length - shown) });
+      view.querySelector('#allBtn').textContent = t('Tout afficher ({n})', { n: list.length });
     };
     ['#fHero', '#fResult', '#fMode'].forEach((s) =>
       view.querySelector(s).addEventListener('change', () => { shown = PAGE; drawMatches(); }));
@@ -503,29 +503,30 @@ async function renderPlayer(id) {
     });
     view.querySelector('#syncBtn').addEventListener('click', async (e) => {
       e.target.disabled = true;
-      e.target.textContent = 'Synchronisation…';
+      e.target.textContent = t('Synchronisation…');
       try {
         await dl.clearCache();
         await dl.get(`/v1/players/${id}/match-history?force_refetch=true`);
         renderPlayer(id);
       } catch {
-        e.target.textContent = 'Synchro impossible pour l\'instant (1 fois par heure max)';
+        e.target.textContent = t('Synchro impossible pour l\'instant (1 fois par heure max)');
       }
     });
   } catch (err) { if (seq === viewSeq) fail(view, err); }
 }
 
-const dateFr = (t) => new Date(t * 1000).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' });
-const monthFr = (t) => {
-  const s = new Date(t * 1000).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
-  return s.charAt(0).toUpperCase() + s.slice(1);
+// Dates dans la langue de l'interface
+const dateFr = (ts) => new Date(ts * 1000).toLocaleDateString(LOCALE(), { day: 'numeric', month: 'short', year: 'numeric' });
+const monthFr = (ts) => {
+  const s = new Date(ts * 1000).toLocaleDateString(LOCALE(), { month: 'long', year: 'numeric' });
+  return s.charAt(0).toLocaleUpperCase(LOCALE()) + s.slice(1);
 };
 
 // Détail d'un match terminé : les 12 joueurs, leurs stats et leurs items
 async function renderMatch(matchId, focusId) {
   const view = $('#playerView');
   const seq = ++viewSeq;
-  loading(view, 'Chargement du match…');
+  loading(view, t('Chargement du match…'));
   try {
     const md = await dl.get(`/v1/matches/${matchId}/metadata`);
     const mi = md.match_info || md;
@@ -540,8 +541,8 @@ async function renderMatch(matchId, focusId) {
       const teamSouls = sum(list, (p) => p.net_worth);
       const avgBadge = mi[`average_badge_team${team}`];
       return `<div class="card team-${team}">
-        <div class="team-head"><span class="t">${team === 0 ? 'Ambre' : 'Saphir'} ${mi.winning_team === team ? '🏆' : ''}</span>
-          <span class="muted small">${souls(teamSouls)} âmes${avgBadge ? ' · moy. ' + esc(rankInfo(avgBadge).name) : ''}</span></div>
+        <div class="team-head"><span class="t">${team === 0 ? t('Ambre') : t('Saphir')} ${mi.winning_team === team ? '🏆' : ''}</span>
+          <span class="muted small">${t('{n} âmes', { n: souls(teamSouls) })}${avgBadge ? ' · ' + esc(t('moy. {rank}', { rank: rankInfo(avgBadge).name })) : ''}</span></div>
         ${list.map((p) => {
           const prof = names.get(p.account_id);
           const r = rankInfo(ranks.get(p.account_id));
@@ -552,8 +553,8 @@ async function renderMatch(matchId, focusId) {
             <div class="top">
               <img class="hero-ico" src="${esc(heroIcon(p.hero_id))}" alt="" title="${esc(hero(p.hero_id).name)}">
               <div class="grow">
-                <span class="link" data-player="${p.account_id}">${esc(prof?.personaname || 'Joueur ' + p.account_id)}</span>
-                <div class="muted small">${esc(hero(p.hero_id).name)} · niv. ${p.level ?? '?'} · ${p.last_hits ?? 0} LH</div>
+                <span class="link" data-player="${p.account_id}">${esc(prof?.personaname || t('Joueur {id}', { id: p.account_id }))}</span>
+                <div class="muted small">${esc(hero(p.hero_id).name)} · ${t('niv. {n}', { n: p.level ?? '?' })} · ${p.last_hits ?? 0} LH</div>
               </div>
               ${r.img ? `<img class="rank-ico" src="${esc(r.img)}" title="${esc(r.name)}" alt="">` : ''}
               <div class="num">${p.kills}/${p.deaths}/${p.assists}</div>
@@ -566,9 +567,9 @@ async function renderMatch(matchId, focusId) {
     };
 
     view.innerHTML = `${backButton()}
-      ${won === null ? '' : `<div class="result-banner ${won ? 'w' : 'l'}">${won ? 'Victoire' : 'Défaite'}</div>`}
+      ${won === null ? '' : `<div class="result-banner ${won ? 'w' : 'l'}">${won ? t('Victoire') : t('Défaite')}</div>`}
       <div class="muted small" style="margin-bottom:8px">Match ${matchId} · ${dur(mi.duration_s || 0)} · ${mi.start_time ? ago(mi.start_time) : ''}</div>
-      ${focus ? '<div class="row"><button class="btn" id="adviceBtn">🛠 Build conseillé contre cette équipe</button></div>' : ''}
+      ${focus ? `<div class="row"><button class="btn" id="adviceBtn">${t('🛠 Build conseillé contre cette équipe')}</button></div>` : ''}
       ${teamBlock(0)}${teamBlock(1)}`;
     bindBack(view);
     bindPlayerLinks(view);
@@ -576,7 +577,7 @@ async function renderMatch(matchId, focusId) {
       openAdvisor(focus.hero_id, players.filter((p) => p.team !== focus.team).map((p) => p.hero_id)));
   } catch (err) {
     if (seq !== viewSeq) return;
-    view.innerHTML = backButton() + `<div class="msg err">Détail du match indisponible : ${esc(err.message)}</div>`;
+    view.innerHTML = backButton() + `<div class="msg err">${esc(t('Détail du match indisponible : {err}', { err: errText(err) }))}</div>`;
     bindBack(view);
   }
 }
@@ -597,7 +598,7 @@ tabHandlers.live = () => {
 $('#liveForm').addEventListener('submit', (e) => {
   e.preventDefault();
   const id = parseAccountId($('#liveInput').value);
-  if (id === null) return fail($('#liveView'), 'SteamID invalide (le pseudo ne marche pas ici, utilise l\'ID ou le lien de profil).');
+  if (id === null) return fail($('#liveView'), t('SteamID invalide (le pseudo ne marche pas ici, utilise l\'ID ou le lien de profil).'));
   liveAccount = id;
   loadLive();
 });
@@ -612,17 +613,17 @@ function scheduleLive() {
 
 async function loadLive(silent = false) {
   const view = $('#liveView');
-  if (!silent) loading(view, 'Recherche de la partie en cours…');
+  if (!silent) loading(view, t('Recherche de la partie en cours…'));
   try {
     const active = await dl.get(`/v1/matches/active?account_id=${liveAccount}`);
     const match = active[0];
     if (!match) {
       view.innerHTML = `<div class="card">
         <div class="msg">${game.running && liveAccount === myId()
-          ? '🎮 Deadlock est lancé, mais ta partie n\'est pas visible dans l\'API pour l\'instant.'
-          : 'Aucune partie en cours trouvée.'}</div>
-        <div class="muted small">L'API ne voit que les ~200 parties les plus suivies (onglet « Regarder » du jeu), donc souvent celles de haut niveau. Ta partie peut ne pas y figurer.</div>
-        <div class="row" style="margin:10px 0 0"><button class="btn" id="lastMatchBtn">Voir ma dernière partie</button></div>
+          ? t('🎮 Deadlock est lancé, mais ta partie n\'est pas visible dans l\'API pour l\'instant.')
+          : t('Aucune partie en cours trouvée.')}</div>
+        <div class="muted small">${t('L\'API ne voit que les ~200 parties les plus suivies (onglet « Regarder » du jeu), donc souvent celles de haut niveau. Ta partie peut ne pas y figurer.')}</div>
+        <div class="row" style="margin:10px 0 0"><button class="btn" id="lastMatchBtn">${t('Voir ma dernière partie')}</button></div>
       </div>`;
       view.querySelector('#lastMatchBtn').addEventListener('click', showLastMatch);
       return scheduleLive();
@@ -646,25 +647,25 @@ async function loadLive(silent = false) {
     const teamBlock = (team) => {
       const list = players.filter((p) => p.team === team);
       return `<div class="card team-${team}">
-        <div class="team-head"><span class="t">${team === 0 ? 'Ambre' : 'Saphir'}</span>
-          <span class="muted small">${souls(match[`net_worth_team_${team}`] || 0)} âmes</span></div>
+        <div class="team-head"><span class="t">${team === 0 ? t('Ambre') : t('Saphir')}</span>
+          <span class="muted small">${t('{n} âmes', { n: souls(match[`net_worth_team_${team}`] || 0) })}</span></div>
         ${list.map((p) => {
           const prof = names.get(p.account_id);
           const r = rankInfo(ranks.get(p.account_id));
           const st = statsOf(p);
           const h = st.onHero;
           const heroLine = h
-            ? `${h.matches_played} matchs sur ${esc(hero(p.hero_id).name)} · <span class="${h.wins / h.matches_played >= 0.5 ? 'w' : 'l'}">${pct(h.wins / h.matches_played)}</span> · KDA ${kda(h.kills, h.deaths, h.assists)}`
-            : `Premier match sur ${esc(hero(p.hero_id).name)} ?`;
+            ? `${esc(t('{n} matchs sur {hero}', { n: h.matches_played, hero: hero(p.hero_id).name }))} · <span class="${h.wins / h.matches_played >= 0.5 ? 'w' : 'l'}">${pct(h.wins / h.matches_played)}</span> · KDA ${kda(h.kills, h.deaths, h.assists)}`
+            : esc(t('Premier match sur {hero} ?', { hero: hero(p.hero_id).name }));
           return `<div class="pl ${p.account_id === liveAccount ? 'me' : ''}">
             <div class="top">
               <img class="hero-ico" src="${esc(heroIcon(p.hero_id))}" alt="">
               <div class="grow">
-                <span class="link" data-player="${p.account_id}">${esc(prof?.personaname || 'Joueur ' + p.account_id)}</span>
+                <span class="link" data-player="${p.account_id}">${esc(prof?.personaname || t('Joueur {id}', { id: p.account_id }))}</span>
                 <div class="muted small">${heroLine}</div>
               </div>
               ${r.img ? `<img class="rank-ico" src="${esc(r.img)}" title="${esc(r.name)}" alt="">` : ''}
-              <div class="num ${st.wr === null ? 'muted' : st.wr >= 0.5 ? 'w' : 'l'}" title="Winrate global (${st.total} matchs)">${st.wr === null ? '—' : pct(st.wr)}</div>
+              <div class="num ${st.wr === null ? 'muted' : st.wr >= 0.5 ? 'w' : 'l'}" title="${esc(t('Winrate global ({n} matchs)', { n: st.total }))}">${st.wr === null ? '—' : pct(st.wr)}</div>
             </div>
           </div>`;
         }).join('')}
@@ -673,11 +674,11 @@ async function loadLive(silent = false) {
 
     view.innerHTML = `
       <div class="muted small" style="margin-bottom:8px">
-        ${esc(match.match_mode_parsed || '')} · ${esc(match.region_mode_parsed || '')} · ${match.duration_s ? dur(match.duration_s) : 'en cours'}
-        · mis à jour ${new Date().toLocaleTimeString('fr-FR')}
+        ${esc(match.match_mode_parsed || '')} · ${esc(match.region_mode_parsed || '')} · ${match.duration_s ? dur(match.duration_s) : t('en cours')}
+        · ${t('mis à jour {time}', { time: new Date().toLocaleTimeString(LOCALE()) })}
       </div>
       ${teamBlock(0)}${teamBlock(1)}
-      <div class="muted small">Colonne de droite : winrate global du joueur. Clique sur un pseudo pour ouvrir son profil.</div>`;
+      <div class="muted small">${t('Colonne de droite : winrate global du joueur. Clique sur un pseudo pour ouvrir son profil.')}</div>`;
     bindPlayerLinks(view);
 
     // Build conseillé de la partie, en haut de l'onglet (même carte que la lecture d'écran)
@@ -691,9 +692,9 @@ async function loadLive(silent = false) {
         enemies.clear();
         foes.forEach((e) => enemies.add(e));
         drawPicker();
-        $('#autoTag').textContent = `✔ Détecté automatiquement (match ${match.match_id})`;
+        $('#autoTag').textContent = t('✔ Détecté automatiquement (match {id})', { id: match.match_id });
       }
-      showMatchAdvice(me.hero_id, foes, `Trouvée via l'API · match ${match.match_id}`);
+      showMatchAdvice(me.hero_id, foes, t('Trouvée via l\'API · match {id}', { id: match.match_id }));
     }
   } catch (err) { if (!silent) fail(view, err); }
   scheduleLive();
@@ -703,7 +704,7 @@ async function showLastMatch() {
   try {
     const hist = await dl.get(`/v1/players/${liveAccount}/match-history`);
     const last = [...hist].sort((a, b) => b.start_time - a.start_time)[0];
-    if (!last) return fail($('#liveView'), 'Aucun match trouvé.');
+    if (!last) return fail($('#liveView'), t('Aucun match trouvé.'));
     openTab('player');
     navStack.length = 0;
     navigate(() => renderPlayer(liveAccount));
@@ -717,7 +718,7 @@ async function showLastMatch() {
 function rankOptions(firstLabel) {
   return `<option value="">${firstLabel}</option>` +
     [...assets.ranks.values()].filter((r) => r.tier > 0)
-      .map((r) => `<option value="${r.tier}">${esc(r.name)} et +</option>`).join('');
+      .map((r) => `<option value="${r.tier}">${esc(t('{rank} et +', { rank: r.name }))}</option>`).join('');
 }
 
 async function loadHeroStats() {
@@ -746,12 +747,12 @@ async function loadHeroStats() {
 
     view.innerHTML = `<div class="card">
       <div class="line muted small"><div class="tier"></div><div style="width:34px"></div>
-        <div class="grow">${Math.round(games).toLocaleString('fr-FR')} parties</div>
+        <div class="grow">${t('{n} parties', { n: Math.round(games).toLocaleString(LOCALE()) })}</div>
         <div class="num">Win</div><div class="num">Pick</div><div class="num">KDA</div></div>
       ${rows.map((r) => {
-        const t = tierOf(r);
+        const tl = tierOf(r);
         return `<div class="line clickable" data-id="${r.id}">
-          <div class="tier tier-${t}">${t}</div>
+          <div class="tier tier-${tl}">${tl}</div>
           <img class="hero-ico" src="${esc(heroIcon(r.id))}" alt="">
           <div class="grow">${esc(hero(r.id).name)}</div>
           <div class="num ${r.wr >= 0.5 ? 'w' : 'l'}">${pct(r.wr)}</div>
@@ -759,7 +760,7 @@ async function loadHeroStats() {
           <div class="num">${r.kda.toFixed(2)}</div>
         </div>`;
       }).join('')}</div>
-      <div class="muted small">Clique sur un héros pour voir ses builds.</div>`;
+      <div class="muted small">${t('Clique sur un héros pour voir ses builds.')}</div>`;
     view.querySelectorAll('.line.clickable').forEach((l) =>
       l.addEventListener('click', () => {
         $('#heroSelect').value = l.dataset.id;
@@ -799,31 +800,31 @@ async function loadBuilds() {
 
     const itemLine = (s) => {
       const it = assets.items.get(s.item_id);
-      const buy = s.avg_buy_time_s ? ` · acheté ~${Math.round(s.avg_buy_time_s / 60)} min` : '';
+      const buy = s.avg_buy_time_s ? ' · ' + t('acheté ~{n} min', { n: Math.round(s.avg_buy_time_s / 60) }) : '';
       return `<div class="item-row">${itemTile(s.item_id)}
-        <div class="grow">${esc(it.name)}<div class="muted small">${s.matches.toLocaleString('fr-FR')} matchs${buy}</div></div>
+        <div class="grow">${esc(it.name)}<div class="muted small">${t('{n} matchs', { n: s.matches.toLocaleString(LOCALE()) })}${buy}</div></div>
         <div class="num ${s.wr >= 0.5 ? 'w' : 'l'}">${pct(s.wr)}</div></div>`;
     };
 
     view.innerHTML = `
-      <div class="card"><h3>Items les plus achetés (14 j)</h3>
-        <div class="items">${popular.map((s) => itemTile(s.item_id, ` — ${pct(s.wr)} win`)).join('') || '<span class="muted">Pas de données</span>'}</div>
+      <div class="card"><h3>${t('Items les plus achetés (14 j)')}</h3>
+        <div class="items">${popular.map((s) => itemTile(s.item_id, ` — ${pct(s.wr)} win`)).join('') || `<span class="muted">${t('Pas de données')}</span>`}</div>
       </div>
-      <div class="card"><h3>Meilleurs items (winrate)</h3>
-        ${best.map(itemLine).join('') || '<span class="muted">Pas assez de données</span>'}
+      <div class="card"><h3>${t('Meilleurs items (winrate)')}</h3>
+        ${best.map(itemLine).join('') || `<span class="muted">${t('Pas assez de données')}</span>`}
       </div>
-      <h3>Builds populaires de la semaine${S.buildLanguage ? ` (${esc(S.buildLanguage)})` : ''}</h3>
+      <h3>${t('Builds populaires de la semaine')}${S.buildLanguage ? ` (${esc(buildLangName(S.buildLanguage))})` : ''}</h3>
       ${builds.map((b) => {
         const hb = b.hero_build;
         const cats = (hb.details?.mod_categories || []).filter((c) => c.mods?.length);
         return `<div class="card">
           <div class="build-head"><span class="bname">${esc(hb.name)}</span>
-            <span class="muted small">★ ${b.num_weekly_favorites} cette sem. · ${b.num_favorites} total</span></div>
+            <span class="muted small">${t('★ {w} cette sem. · {n} total', { w: b.num_weekly_favorites, n: b.num_favorites })}</span></div>
           ${cats.map((c) => `<div class="cat-name">${esc(c.name)}</div>
             <div class="items">${c.mods.map((m) => itemTile(m.ability_id)).join('')}</div>`).join('')}
-          <div class="muted small" style="margin-top:6px">Build ID ${hb.hero_build_id} (recherchable en jeu)</div>
+          <div class="muted small" style="margin-top:6px">${t('Build ID {id} (recherchable en jeu)', { id: hb.hero_build_id })}</div>
         </div>`;
-      }).join('') || '<div class="msg">Aucun build trouvé dans cette langue.</div>'}`;
+      }).join('') || `<div class="msg">${t('Aucun build trouvé dans cette langue.')}</div>`}`;
   } catch (err) { fail(view, err); }
 }
 $('#heroSelect').addEventListener('change', () => { drawPicker(); $('#adviceView').innerHTML = ''; loadBuilds(); });
@@ -851,7 +852,7 @@ function drawPicker() {
     drawPicker();
   }));
   $('#adviseBtn').textContent = enemies.size
-    ? `Conseiller un build contre ${enemies.size} héros` : 'Conseiller un build (sans adversaires)';
+    ? t('Conseiller un build contre {n} héros', { n: enemies.size }) : t('Conseiller un build (sans adversaires)');
 }
 $('#adviseBtn').addEventListener('click', () =>
   renderAdvice($('#adviceView'), Number($('#heroSelect').value), [...enemies]));
@@ -927,9 +928,9 @@ async function computeAdvice(myHero, enemyIds) {
   const pickTop = (tiers, n) => rows.filter((r) => tiers.includes(r.tier) && r.pick >= 0.04)
     .sort((a, b) => b.score - a.score).slice(0, n);
   const phases = [
-    { name: 'Début de partie (800 – 1 600 âmes)', items: pickTop([1, 2], 4) },
-    { name: 'Milieu de partie (3 200 âmes)', items: pickTop([3], 4) },
-    { name: 'Fin de partie (6 400 âmes)', items: pickTop([4], 4) },
+    { name: t('Début de partie (800 – 1 600 âmes)'), items: pickTop([1, 2], 4) },
+    { name: t('Milieu de partie (3 200 âmes)'), items: pickTop([3], 4) },
+    { name: t('Fin de partie (6 400 âmes)'), items: pickTop([4], 4) },
   ];
   const counters = enemyIds.length
     ? rows.filter((r) => r.delta > 0.01 && r.n >= 300).sort((a, b) => b.delta - a.delta).slice(0, 5)
@@ -938,31 +939,33 @@ async function computeAdvice(myHero, enemyIds) {
 }
 
 async function renderAdvice(el, myHero, enemyIds) {
-  if (!myHero) return fail(el, 'Choisis d\'abord ton héros.');
-  loading(el, `Analyse des items de ${esc(hero(myHero).name)}${enemyIds.length ? ' contre ' + enemyIds.length + ' héros' : ''}…`);
+  if (!myHero) return fail(el, t('Choisis d\'abord ton héros.'));
+  loading(el, esc(enemyIds.length
+    ? t('Analyse des items de {hero} contre {n} héros…', { hero: hero(myHero).name, n: enemyIds.length })
+    : t('Analyse des items de {hero}…', { hero: hero(myHero).name })));
   try {
     const { phases, counters, total } = await computeAdvice(myHero, enemyIds);
     const signed = (d) => `${d >= 0 ? '+' : ''}${(d * 100).toFixed(1)}%`;
     el.innerHTML = `<div class="card">
       <div class="build-head">
-        <span class="bname">Build conseillé : ${esc(hero(myHero).name)}</span>
-        <span class="muted small">${total.toLocaleString('fr-FR')} matchs analysés</span>
+        <span class="bname">${esc(t('Build conseillé : {hero}', { hero: hero(myHero).name }))}</span>
+        <span class="muted small">${t('{n} matchs analysés', { n: total.toLocaleString(LOCALE()) })}</span>
       </div>
       ${enemyIds.length ? `<div class="picker" style="margin:6px 0 0">${enemyIds.map((e) =>
         `<img class="on" src="${esc(heroIcon(e))}" title="${esc(hero(e).name)}" alt="">`).join('')}</div>` : ''}
       ${phases.map((ph) => `<div class="phase"><div class="phase-name">${ph.name}</div>
         <div class="items">${ph.items.map((r) => `<div class="adv-item">
-          ${itemTile(r.id, ` — ${pct(r.wr)} win${enemyIds.length ? `, ${signed(r.delta)} contre cette équipe` : ''}`)}
+          ${itemTile(r.id, ` — ${pct(r.wr)} win${enemyIds.length ? `, ${t('{d} contre cette équipe', { d: signed(r.delta) })}` : ''}`)}
           ${enemyIds.length && Math.abs(r.delta) >= 0.005
-            ? `<span class="delta ${r.delta >= 0 ? 'w' : 'l'}" title="Écart contre cette équipe">${signed(r.delta)}</span>`
-            : `<span class="delta muted" title="Winrate général">${pct(r.wr)}</span>`}
-        </div>`).join('') || '<span class="muted small">Pas assez de données</span>'}</div></div>`).join('')}
-      ${counters.length ? `<div class="phase"><div class="phase-name">Items qui contrent le mieux cette équipe</div>
+            ? `<span class="delta ${r.delta >= 0 ? 'w' : 'l'}" title="${esc(t('Écart contre cette équipe'))}">${signed(r.delta)}</span>`
+            : `<span class="delta muted" title="${esc(t('Winrate général'))}">${pct(r.wr)}</span>`}
+        </div>`).join('') || `<span class="muted small">${t('Pas assez de données')}</span>`}</div></div>`).join('')}
+      ${counters.length ? `<div class="phase"><div class="phase-name">${t('Items qui contrent le mieux cette équipe')}</div>
         ${counters.map((r) => `<div class="item-row counter-row">${itemTile(r.id)}
           <div class="grow">${esc(r.item.name)}
             <div class="why">${r.per.slice(0, 3).filter((p) => p.d > 0).map((p) => `${esc(hero(p.e).name)} ${signed(p.d)}`).join(' · ')}</div></div>
           <div class="num w">${signed(r.delta)}</div></div>`).join('')}</div>` : ''}
-      <div class="muted small" style="margin-top:8px">Statistiques des 14 derniers jours, tous rangs. Les % indiquent l'écart de winrate de l'item contre ces adversaires par rapport à d'habitude.</div>
+      <div class="muted small" style="margin-top:8px">${t('Statistiques des 14 derniers jours, tous rangs. Les % indiquent l\'écart de winrate de l\'item contre ces adversaires par rapport à d\'habitude.')}</div>
     </div>`;
   } catch (err) { fail(el, err); }
 }
@@ -985,18 +988,19 @@ function flash(msg, ok = true) {
 }
 const hotkeyLabel = (a) => String(a || '').replace('CommandOrControl', 'Ctrl');
 function updateFooter() {
-  $('#footer').textContent = `Données : deadlock-api.com · ${hotkeyLabel(S.hotkey)} pour afficher/masquer`;
+  $('#footer').textContent = t('Données : deadlock-api.com · {key} pour afficher/masquer', { key: hotkeyLabel(S.hotkey) });
 }
 
 function fillSettingsForm() {
   $('#setAccount').value = S.myAccountId ?? '';
-  $('#setAccountInfo').textContent = S.myAccountId ? `Compte actuel : ${S.myAccountName || S.myAccountId}` : 'Aucun compte défini';
+  $('#setAccountInfo').textContent = S.myAccountId ? t('Compte actuel : {name}', { name: S.myAccountName || S.myAccountId }) : t('Aucun compte défini');
   $('#setHotkey').value = hotkeyLabel(S.hotkey);
   $('#setOpacity').value = S.opacity;
   $('#opacityVal').textContent = Math.round(S.opacity * 100) + '%';
   $('#opacity').value = S.opacity;
   $('#setOnTop').checked = !!S.alwaysOnTop;
-  $('#setLang').value = S.assetLanguage;
+  $('#setUiLang').value = S.uiLanguage || '';
+  $('#setLang').value = S.assetLanguage || '';
   $('#setBuildLang').value = S.buildLanguage;
   $('#setPeriod').value = String(S.defaultPeriod);
   $('#setRank').value = S.defaultRank;
@@ -1025,7 +1029,7 @@ const HIDE_MODE_INFO = {
   ghost: 'L\'overlay reste visible mais transparent, et tes clics passent au jeu. Seul le raccourci le réactive.',
 };
 function updateHideModeInfo() {
-  $('#hideModeInfo').textContent = HIDE_MODE_INFO[S.hideMode] || '';
+  $('#hideModeInfo').textContent = HIDE_MODE_INFO[S.hideMode] ? t(HIDE_MODE_INFO[S.hideMode]) : '';
   $('#ghostField').style.display = S.hideMode === 'ghost' ? '' : 'none';
 }
 tabHandlers.settings = fillSettingsForm;
@@ -1036,20 +1040,20 @@ $('#setAccountBtn').addEventListener('click', async () => {
   if (!raw.trim()) {
     await saveSetting({ myAccountId: null, myAccountName: '' });
     fillSettingsForm();
-    return flash('Compte retiré');
+    return flash(t('Compte retiré'));
   }
   const id = parseAccountId(raw);
-  if (id === null) return flash('SteamID invalide. Colle ton SteamID64 ou le lien de ton profil Steam.', false);
+  if (id === null) return flash(t('SteamID invalide. Colle ton SteamID64 ou le lien de ton profil Steam.'), false);
   const prof = (await dl.get(`/v1/players/steam?account_ids=${id}`).catch(() => []))[0];
   await saveSetting({ myAccountId: id, myAccountName: prof?.personaname || '' });
   liveAccount = null;
   fillSettingsForm();
-  flash(`Compte enregistré${prof ? ' : ' + prof.personaname : ''}`);
+  flash(prof ? t('Compte enregistré : {name}', { name: prof.personaname }) : t('Compte enregistré'));
 });
 
 // Raccourci : on enregistre la prochaine combinaison de touches
 const hk = $('#setHotkey');
-hk.addEventListener('focus', () => { hk.classList.add('recording'); hk.value = 'Appuie sur une combinaison…'; });
+hk.addEventListener('focus', () => { hk.classList.add('recording'); hk.value = t('Appuie sur une combinaison…'); });
 hk.addEventListener('blur', () => { hk.classList.remove('recording'); hk.value = hotkeyLabel(S.hotkey); });
 hk.addEventListener('keydown', async (e) => {
   e.preventDefault();
@@ -1065,12 +1069,12 @@ hk.addEventListener('keydown', async (e) => {
   if (e.altKey) mods.push('Alt');
   if (e.shiftKey) mods.push('Shift');
   if (!mods.length && !/^F\d{1,2}$/.test(key)) {
-    $('#hotkeyInfo').textContent = 'Ajoute Ctrl, Alt ou Shift (ou utilise une touche F1–F12).';
+    $('#hotkeyInfo').textContent = t('Ajoute Ctrl, Alt ou Shift (ou utilise une touche F1–F12).');
     return;
   }
   const res = await saveSetting({ hotkey: [...mods, key].join('+') });
-  $('#hotkeyInfo').textContent = res.ok ? '' : res.error;
-  if (res.ok) flash(`Raccourci : ${hotkeyLabel(S.hotkey)}`);
+  $('#hotkeyInfo').textContent = res.ok ? '' : t('Le raccourci « {key} » est invalide ou déjà utilisé par une autre application.', { key: hotkeyLabel([...mods, key].join('+')) });
+  if (res.ok) flash(t('Raccourci : {key}', { key: hotkeyLabel(S.hotkey) }));
   hk.blur();
 });
 
@@ -1083,7 +1087,7 @@ $('#setOnTop').addEventListener('change', (e) => saveSetting({ alwaysOnTop: e.ta
 $('#setHideMode').addEventListener('change', async (e) => {
   await saveSetting({ hideMode: e.target.value });
   updateHideModeInfo();
-  flash('Mode de masquage enregistré');
+  flash(t('Mode de masquage enregistré'));
 });
 $('#setGhostOpacity').addEventListener('input', (e) => {
   $('#ghostVal').textContent = Math.round(e.target.value * 100) + '%';
@@ -1101,32 +1105,42 @@ $('#setAutoHide').addEventListener('change', (e) => saveSetting({ autoHideOnBlur
   if (key === 'animations') document.body.classList.toggle('no-anim', !e.target.checked);
   if (key === 'autoAccount') { liveAccount = null; lastSeenMatch = null; }
   if (key === 'autoRecap' && e.target.checked) checkRecap();
-  flash('Enregistré');
+  flash(t('Enregistré'));
 }));
 
+// Langue de l'interface : enregistrée puis page rechargée (tous les textes, dates et noms changent).
+// Si les noms des héros suivaient l'ancienne langue, ils suivent la nouvelle.
+async function setUiLanguage(code) {
+  const patch = { uiLanguage: code };
+  if (S.assetLanguage && S.assetLanguage === assetLangFor(LANG)) patch.assetLanguage = '';
+  await saveSetting(patch);
+  location.reload();
+}
+$('#setUiLang').addEventListener('change', (e) => setUiLanguage(e.target.value));
+$('#siteLang')?.addEventListener('change', (e) => setUiLanguage(e.target.value)); // en-tête du site
 $('#setLang').addEventListener('change', async (e) => {
   await saveSetting({ assetLanguage: e.target.value });
   await reloadAssets();
-  flash('Langue mise à jour');
+  flash(t('Langue mise à jour'));
 });
 $('#setBuildLang').addEventListener('change', async (e) => {
   await saveSetting({ buildLanguage: e.target.value });
   loadBuilds();
-  flash('Langue des builds mise à jour');
+  flash(t('Langue des builds mise à jour'));
 });
 $('#setPeriod').addEventListener('change', async (e) => {
   await saveSetting({ defaultPeriod: Number(e.target.value) });
-  $('#periodFilter').value = e.target.value; loadHeroStats(); flash('Enregistré');
+  $('#periodFilter').value = e.target.value; loadHeroStats(); flash(t('Enregistré'));
 });
 $('#setRank').addEventListener('change', async (e) => {
   await saveSetting({ defaultRank: e.target.value });
-  $('#rankFilter').value = e.target.value; loadHeroStats(); flash('Enregistré');
+  $('#rankFilter').value = e.target.value; loadHeroStats(); flash(t('Enregistré'));
 });
 $('#setMatchCount').addEventListener('change', async (e) => {
-  await saveSetting({ matchCount: Number(e.target.value) }); flash('Enregistré');
+  await saveSetting({ matchCount: Number(e.target.value) }); flash(t('Enregistré'));
 });
 $('#setLiveRefresh').addEventListener('change', async (e) => {
-  await saveSetting({ liveRefresh: Number(e.target.value) }); scheduleLive(); flash('Enregistré');
+  await saveSetting({ liveRefresh: Number(e.target.value) }); scheduleLive(); flash(t('Enregistré'));
 });
 // ---------- Mises à jour ----------
 // L'appli demande la dernière release GitHub au démarrage puis toutes les 6 h.
@@ -1139,10 +1153,10 @@ function drawUpdate() {
   if (!bar) return;
   const u = updateInfo;
   if (!u || !u.available || updateClosed || S.skippedUpdate === u.latest) { bar.hidden = true; bar.innerHTML = ''; return; }
-  bar.innerHTML = `<span class="upd-text">Nouvelle version <b>${esc(u.latest)}</b> disponible <span class="muted">(tu as ${esc(u.current)})</span></span>
-    <button class="btn upd-get" data-upd="get">Télécharger</button>
-    <button class="btn upd-skip" data-upd="skip" title="Ne plus proposer cette version">Ignorer</button>
-    <button class="upd-close" data-upd="close" title="Fermer" aria-label="Fermer">✕</button>`;
+  bar.innerHTML = `<span class="upd-text">${t('Nouvelle version {v} disponible', { v: `<b>${esc(u.latest)}</b>` })} <span class="muted">${esc(t('(tu as {v})', { v: u.current }))}</span></span>
+    <button class="btn upd-get" data-upd="get">${t('Télécharger')}</button>
+    <button class="btn upd-skip" data-upd="skip" title="${esc(t('Ne plus proposer cette version'))}">${t('Ignorer')}</button>
+    <button class="upd-close" data-upd="close" title="${esc(t('Fermer'))}" aria-label="${esc(t('Fermer'))}">✕</button>`;
   bar.hidden = false;
 }
 
@@ -1152,8 +1166,8 @@ async function checkUpdate(manual = false) {
   try { u = await dl.checkUpdate(); } catch { u = null; }
   if (u) updateInfo = u;
   if (manual) {
-    if (!u) flash('Impossible de vérifier les mises à jour');
-    else if (!u.available) flash(`Tu as la dernière version (${u.current})`);
+    if (!u) flash(t('Impossible de vérifier les mises à jour'));
+    else if (!u.available) flash(t('Tu as la dernière version ({v})', { v: u.current }));
     else { updateClosed = false; if (S.skippedUpdate === u.latest) await saveSetting({ skippedUpdate: '' }); }
   }
   drawUpdate();
@@ -1170,19 +1184,19 @@ $('#updateBar')?.addEventListener('click', async (e) => {
 });
 $('#updateBtn')?.addEventListener('click', () => checkUpdate(true));
 
-$('#clearCacheBtn').addEventListener('click', async () => { await dl.clearCache(); flash('Cache vidé'); });
+$('#clearCacheBtn').addEventListener('click', async () => { await dl.clearCache(); flash(t('Cache vidé')); });
 $('#resetBtn').addEventListener('click', async () => {
   S = await dl.resetSettings();
   await reloadAssets();
   fillSettingsForm();
   updateFooter();
-  flash('Paramètres réinitialisés');
+  flash(t('Paramètres réinitialisés'));
 });
 
 async function reloadAssets() {
   await loadAssets();
-  $('#rankFilter').innerHTML = rankOptions('Tous les rangs');
-  $('#setRank').innerHTML = rankOptions('Tous les rangs');
+  $('#rankFilter').innerHTML = rankOptions(t('Tous les rangs'));
+  $('#setRank').innerHTML = rankOptions(t('Tous les rangs'));
   $('#rankFilter').value = S.defaultRank;
   $('#setRank').value = S.defaultRank;
   fillHeroSelect();
@@ -1205,13 +1219,13 @@ function myId() {
 function updateGameBadge() {
   const el = $('#gameBadge');
   el.className = 'game-badge ' + (game.running ? 'on' : '');
-  el.textContent = game.running ? '● En jeu' : '○ Hors jeu';
-  el.title = game.running ? 'Deadlock détecté sur ce PC' : 'Deadlock n\'est pas lancé';
+  el.textContent = game.running ? t('● En jeu') : t('○ Hors jeu');
+  el.title = game.running ? t('Deadlock détecté sur ce PC') : t('Deadlock n\'est pas lancé');
   const st = $('#gameStatus');
   if (st) {
     st.innerHTML = `
-      <div>${game.running ? '<span class="w">●</span> Deadlock est lancé' : '<span class="muted">○</span> Deadlock n\'est pas lancé'}</div>
-      <div>${game.account ? `<span class="w">●</span> Compte Steam détecté : <b id="detName">${game.account}</b>` : '<span class="muted">○</span> Aucun compte Steam détecté (Steam est-il ouvert ?)'}</div>`;
+      <div>${game.running ? `<span class="w">●</span> ${t('Deadlock est lancé')}` : `<span class="muted">○</span> ${t('Deadlock n\'est pas lancé')}`}</div>
+      <div>${game.account ? `<span class="w">●</span> ${t('Compte Steam détecté :')} <b id="detName">${game.account}</b>` : `<span class="muted">○</span> ${t('Aucun compte Steam détecté (Steam est-il ouvert ?)')}`}</div>`;
     if (game.account) dl.get(`/v1/players/steam?account_ids=${game.account}`)
       .then((p) => { if (p[0] && $('#detName')) $('#detName').textContent = p[0].personaname; }).catch(() => {});
   }
@@ -1236,7 +1250,7 @@ async function checkRecap() {
     else if (last.match_id !== lastSeenMatch) {
       lastSeenMatch = last.match_id;
       // Une partie vient de se terminer : la lecture de l'écran se réarme pour la suivante
-      if (S.screenRead) dl.visionRearm('partie terminée');
+      if (S.screenRead) dl.visionRearm('match-ended');
       if (!S.autoRecap) return scheduleRecap();
       dl.show();
       openTab('player');
@@ -1279,7 +1293,7 @@ function applyDetectedEnemies(myHero, foes, matchId, label) {
   enemies.clear();
   foes.filter((e) => e !== myHero).slice(0, 6).forEach((e) => enemies.add(e));
   drawPicker();
-  $('#autoTag').textContent = label || `✔ Détecté automatiquement (match ${matchId})`;
+  $('#autoTag').textContent = label || t('✔ Détecté automatiquement (match {id})', { id: matchId });
   loadBuilds();
   renderAdvice($('#adviceView'), myHero, [...enemies]);
 }
@@ -1295,8 +1309,8 @@ async function watchMatch() {
       detectedMatch = match.match_id;
       const foes = match.players.filter((p) => p.team !== mine.team).map((p) => p.hero_id);
       applyDetectedEnemies(mine.hero_id, foes, match.match_id);
-      showMatchAdvice(mine.hero_id, foes, `Trouvée via l'API · match ${match.match_id}`);
-      toast(`Partie détectée : ${hero(mine.hero_id).name} contre ${foes.map((f) => hero(f).name).join(', ')}`);
+      showMatchAdvice(mine.hero_id, foes, t('Trouvée via l\'API · match {id}', { id: match.match_id }));
+      toast(t('Partie détectée : {hero} contre {list}', { hero: hero(mine.hero_id).name, list: foes.map((f) => hero(f).name).join(', ') }));
       liveAccount = me;
       $('#liveInput').value = me;
       goLive();
@@ -1320,7 +1334,7 @@ async function guessMyHero(allies) {
 // ---------- Build conseillé de la partie (en haut de l'onglet Live) ----------
 // Alimenté par la lecture de l'écran ou par l'API, selon ce qui trouve la partie.
 let matchCtx = null; // { myHero, foes, source }
-let matchAdviceKey = null;
+let matchAdviceKey = null, matchAdviceAt = 0;
 
 function showMatchAdvice(myHero, foes, source) {
   matchCtx = { myHero: myHero || Number($('#heroSelect').value) || null, foes, source };
@@ -1333,20 +1347,22 @@ function drawMatchAdvice() {
   const { myHero, foes, source } = matchCtx;
   const heroOptions = [...assets.heroes.values()]
     .map((h) => `<option value="${h.id}" ${h.id === myHero ? 'selected' : ''}>${esc(h.name)}</option>`).join('');
-  const key = `${myHero}:${foes.join(',')}`;
-  // Déjà affiché pour ces héros : on ne recalcule pas
-  if (key === matchAdviceKey && box.querySelector('.phase')) return;
+  const key = `${myHero}:${[...foes].sort((a, b) => a - b).join(',')}`;
+  // Déjà affiché (ou en cours de calcul) pour ces héros : on ne recommence pas à chaque
+  // rafraîchissement du Live. Après un échec, on retente au plus une fois par minute.
+  if (key === matchAdviceKey && (box.querySelector('.phase') || Date.now() - matchAdviceAt < 60e3)) return;
   matchAdviceKey = key;
+  matchAdviceAt = Date.now();
   box.innerHTML = `<div class="card match-card">
-    <div class="build-head"><span class="bname">🎮 Partie en cours</span><span class="muted small">${esc(source)}</span></div>
+    <div class="build-head"><span class="bname">${t('🎮 Partie en cours')}</span><span class="muted small">${esc(source)}</span></div>
     <div class="row tight" style="margin-top:6px">
-      <select id="matchHero" title="Ton héros">${myHero ? '' : '<option value="">— Choisis ton héros —</option>'}${heroOptions}</select>
+      <select id="matchHero" title="${esc(t('Ton héros'))}">${myHero ? '' : `<option value="">${t('— Choisis ton héros —')}</option>`}${heroOptions}</select>
     </div>
-    <div class="muted small">Adversaires :</div>
+    <div class="muted small">${t('Adversaires :')}</div>
     <div class="picker" style="margin:4px 0 0">${foes.map((e) =>
       `<img class="on" src="${esc(heroIcon(e))}" title="${esc(hero(e).name)}" alt="">`).join('')}</div>
   </div>
-  <div id="matchAdviceBody">${myHero ? '' : '<div class="msg">Choisis ton héros pour voir le build conseillé.</div>'}</div>`;
+  <div id="matchAdviceBody">${myHero ? '' : `<div class="msg">${t('Choisis ton héros pour voir le build conseillé.')}</div>`}</div>`;
   box.querySelector('#matchHero').addEventListener('change', (e) => {
     matchCtx.myHero = Number(e.target.value) || null;
     matchAdviceKey = null;
@@ -1368,29 +1384,32 @@ function goLive() {
 }
 
 dl.onVision(async (r) => {
-  if (r.error) { toast('Lecture de l\'écran : ' + r.error); return updateVisionStatus(); }
+  if (r.error) { toast(t('Lecture de l\'écran : {err}', { err: errText(r.error) })); return updateVisionStatus(); }
   if (r.weak && r.enemy.length < 4) {
-    toast(`Lecture de l'écran : seulement ${r.enemy.length}/6 adversaires reconnus. Recalibre si besoin.`);
+    toast(t('Lecture de l\'écran : seulement {n}/6 adversaires reconnus. Recalibre si besoin.', { n: r.enemy.length }));
     return updateVisionStatus();
   }
   // Une partie déjà trouvée par l'API est plus fiable : on ne l'écrase pas
   if (detectedMatch) return;
   const mine = (await guessMyHero(r.ally)) || null;
   applyDetectedEnemies(mine, r.enemy, null,
-    `✔ Lu à l'écran${mine ? ` (ton héros deviné : ${hero(mine).name})` : ''}`);
-  showMatchAdvice(mine, r.enemy, `Lu à l'écran${mine ? ' · ton héros deviné' : ''} · héros retenus`);
+    mine ? t('✔ Lu à l\'écran (ton héros deviné : {hero})', { hero: hero(mine).name }) : t('✔ Lu à l\'écran'));
+  showMatchAdvice(mine, r.enemy, mine ? t('Lu à l\'écran · ton héros deviné · héros retenus') : t('Lu à l\'écran · héros retenus'));
   goLive();
-  toast(`Adversaires lus à l'écran : ${r.enemy.map((e) => hero(e).name).join(', ')}`);
+  toast(t('Adversaires lus à l\'écran : {list}', { list: r.enemy.map((e) => hero(e).name).join(', ') }));
   updateVisionStatus();
 });
 
 dl.onRearmed(() => {
-  if (!detectedMatch) showMatchWaiting('Nouvelle partie : lecture des adversaires en cours…');
+  // Partie suivante : la partie trouvée par l'API est terminée, la lecture de l'écran reprend la main
+  detectedMatch = null;
+  liveAdviceCache.key = null;
+  showMatchWaiting(t('Nouvelle partie : lecture des adversaires en cours…'));
   updateVisionStatus();
 });
 
 dl.onCountdown((s) => {
-  $('#calibBtn').textContent = s > 0 ? `Retourne dans le jeu… capture dans ${s} s` : 'Calibrer (capture dans 5 s)';
+  $('#calibBtn').textContent = s > 0 ? t('Retourne dans le jeu… capture dans {n} s', { n: s }) : t('Calibrer (capture dans 5 s)');
   $('#calibBtn').disabled = s > 0;
 });
 
@@ -1398,12 +1417,12 @@ async function updateVisionStatus() {
   const st = await dl.visionStatus();
   const el = $('#visionStatus');
   if (!st.calibrated) {
-    el.innerHTML = '<span class="l">●</span> Pas encore calibrée : lance une partie, puis clique sur « Calibrer ».';
+    el.innerHTML = `<span class="l">●</span> ${t('Pas encore calibrée : lance une partie, puis clique sur « Calibrer ».')}`;
   } else {
     const state = st.locked
-      ? `héros retenus à ${new Date(st.locked.at).toLocaleTimeString('fr-FR')} : plus aucune capture jusqu'à la prochaine partie`
-      : st.scanning ? 'lecture du début de partie en cours…' : 'en attente d\'une partie';
-    el.innerHTML = `<span class="${st.enabled ? 'w' : 'muted'}">●</span> ${st.enabled ? 'Active' : 'Désactivée'} · ${esc(state)}`
+      ? t('héros retenus à {time} : plus aucune capture jusqu\'à la prochaine partie', { time: new Date(st.locked.at).toLocaleTimeString(LOCALE()) })
+      : st.scanning ? t('lecture du début de partie en cours…') : t('en attente d\'une partie');
+    el.innerHTML = `<span class="${st.enabled ? 'w' : 'muted'}">●</span> ${st.enabled ? t('Active') : t('Désactivée')} · ${esc(state)}`
       + (st.locked ? `<div class="picker" style="margin:6px 0 0">${st.locked.enemy.map((e) =>
         `<img class="on" src="${esc(heroIcon(e))}" title="${esc(hero(e).name)}" alt="">`).join('')}</div>` : '');
   }
@@ -1415,15 +1434,15 @@ $('#setScreenRead').addEventListener('change', async (e) => {
   updateVisionStatus();
 });
 $('#calibBtn').addEventListener('click', () => dl.calibrate(5));
-$('#scanBtn').addEventListener('click', () => { dl.scanNow(); toast('Relecture de l\'écran en cours…'); });
+$('#scanBtn').addEventListener('click', () => { dl.scanNow(); toast(t('Relecture de l\'écran en cours…')); });
 dl.onSettingsChanged((s) => { S = s; if ($('#tab-settings').classList.contains('active')) fillSettingsForm(); updateVisionStatus(); });
 
 dl.onGameStarted(() => {
   // Partie lancée : on passe sur Live et on attend les adversaires (écran ou API)
   detectedMatch = null;
   showMatchWaiting(S.screenRead
-    ? 'Partie lancée : lecture des adversaires à l\'écran…'
-    : 'Partie lancée : recherche de ta partie via l\'API…');
+    ? t('Partie lancée : lecture des adversaires à l\'écran…')
+    : t('Partie lancée : recherche de ta partie via l\'API…'));
   goLive();
   if (myId()) {
     liveAccount = myId();
@@ -1444,6 +1463,7 @@ dl.onNavTab((t) => openTab(t));
 // ---------- Démarrage ----------
 (async function init() {
   S = await dl.getSettings();
+  applyLanguage(S.uiLanguage);
   document.body.classList.toggle('no-anim', !S.animations);
   game = await dl.getGame();
   updateFooter();
@@ -1451,7 +1471,7 @@ dl.onNavTab((t) => openTab(t));
   $('#opacity').value = S.opacity;
   $('#periodFilter').value = String(S.defaultPeriod);
   if (dl.checkUpdate) { checkUpdate(); setInterval(checkUpdate, 6 * 3600 * 1000); }
-  loading($('#heroesView'), 'Chargement des données du jeu…');
+  loading($('#heroesView'), t('Chargement des données du jeu…'));
   try {
     await reloadAssets();
     if (myId()) showPlayer(myId(), true);
@@ -1460,8 +1480,8 @@ dl.onNavTab((t) => openTab(t));
       const st = await dl.visionStatus();
       if (st.locked?.enemy?.length) {
         const mine = (await guessMyHero(st.locked.ally)) || null;
-        applyDetectedEnemies(mine, st.locked.enemy, null, '✔ Héros retenus (lus à l\'écran)');
-        showMatchAdvice(mine, st.locked.enemy, 'Héros retenus · lus à l\'écran');
+        applyDetectedEnemies(mine, st.locked.enemy, null, t('✔ Héros retenus (lus à l\'écran)'));
+        showMatchAdvice(mine, st.locked.enemy, t('Héros retenus · lus à l\'écran'));
       }
       checkRecap(); watchMatch();
     }

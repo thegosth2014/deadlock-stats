@@ -8,7 +8,7 @@
   const API = 'https://api.deadlock-api.com';
   const DEFAULTS = {
     myAccountId: null, myAccountName: '', hotkey: 'CommandOrControl+Shift+D', opacity: 1,
-    alwaysOnTop: true, assetLanguage: 'french', buildLanguage: '', defaultPeriod: 7, defaultRank: '',
+    alwaysOnTop: true, uiLanguage: '', assetLanguage: '', buildLanguage: '', defaultPeriod: 7, defaultRank: '',
     matchCount: 20, liveRefresh: 30, hideMode: 'hide', ghostOpacity: 0.35, autoHideOnBlur: false,
     animations: true, screenRead: false, visionRegions: null, visionLocked: null,
     autoAccount: false, autoShowOnGame: false, autoRecap: false,

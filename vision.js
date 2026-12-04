@@ -231,8 +231,11 @@ async function detect(image, regions, slots = 6) {
 
 // ---------- Capture de l'écran principal ----------
 async function captureScreen(display = screen.getPrimaryDisplay()) {
-  const w = Math.round(display.size.width * display.scaleFactor);
-  const h = Math.round(display.size.height * display.scaleFactor);
+  // Les portraits sont comparés en vignettes de 28 px de haut : une image de 1920 px de large suffit
+  // largement, et copier un écran 1440p ou 4K en pleine taille coûte cher pendant que le jeu tourne.
+  const k = Math.min(1, 1920 / (display.size.width * display.scaleFactor));
+  const w = Math.round(display.size.width * display.scaleFactor * k);
+  const h = Math.round(display.size.height * display.scaleFactor * k);
   const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: w, height: h } });
   const src = sources.find((s) => String(s.display_id) === String(display.id)) || sources[0];
   if (!src || src.thumbnail.isEmpty()) throw new Error('Capture d\'écran impossible');

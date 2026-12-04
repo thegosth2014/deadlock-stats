@@ -14,6 +14,12 @@ const out = path.resolve(root, process.env.DEADSTATS_WEB_OUT || (TARGET === 'app
 const pkg = require('./package.json');
 const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
 
+// Traductions de l'interface (renderer/lang/xx.js)
+function copyLangs() {
+  fs.mkdirSync(path.join(out, 'lang'), { recursive: true });
+  for (const f of fs.readdirSync(path.join(root, 'renderer', 'lang'))) fs.copyFileSync(path.join(root, 'renderer', 'lang', f), path.join(out, 'lang', f));
+}
+
 function replaceOnce(html, find, by) {
   if (!html.includes(find)) throw new Error(`build-web : « ${find} » introuvable dans renderer/index.html`);
   return html.replace(find, by);
@@ -78,9 +84,10 @@ function buildApp(base) {
   fs.rmSync(path.join(out, 'download'), { recursive: true, force: true });
   fs.writeFileSync(path.join(out, 'index.html'), h);
   for (const [from, to] of [
-    ['renderer/app.js', 'app.js'], ['renderer/styles.css', 'styles.css'],
+    ['renderer/app.js', 'app.js'], ['renderer/styles.css', 'styles.css'], ['renderer/i18n.js', 'i18n.js'],
     ['web/dl-web.js', 'dl-web.js'], ['web/web.css', 'web.css'], ['assets/icon-64.png', 'icon-64.png'],
   ]) fs.copyFileSync(path.join(root, from), path.join(out, to));
+  copyLangs();
   console.log(`Appli téléphone construite dans ${path.relative(root, out) || out}`);
 }
 // ---------- Référencement Google ----------
@@ -131,12 +138,13 @@ html = replaceOnce(html, '<script src="app.js"></script>',
 fs.writeFileSync(path.join(out, 'index.html'), html);
 
 for (const [from, to] of [
-  ['renderer/app.js', 'app.js'], ['renderer/styles.css', 'styles.css'],
+  ['renderer/app.js', 'app.js'], ['renderer/styles.css', 'styles.css'], ['renderer/i18n.js', 'i18n.js'],
   ['web/dl-web.js', 'dl-web.js'], ['web/web.css', 'web.css'], ['web/overlay.png', 'overlay.png'],
   ['assets/icon-64.png', 'icon-64.png'], ['assets/icon-256.png', 'icon-256.png'], ['web/pwa.js', 'pwa.js'], ['web/confidentialite.html', 'confidentialite.html'],
   ['assets/mobile/icon-192.png', 'icon-192.png'], ['assets/mobile/icon-512.png', 'icon-512.png'],
   ['assets/mobile/icon-maskable-512.png', 'icon-maskable-512.png'],
 ]) fs.copyFileSync(path.join(root, from), path.join(out, to));
+  copyLangs();
 
 // ---------- Site installable (PWA) : manifeste + service worker ----------
 fs.writeFileSync(path.join(out, 'manifest.webmanifest'), JSON.stringify({
@@ -151,7 +159,8 @@ fs.writeFileSync(path.join(out, 'manifest.webmanifest'), JSON.stringify({
   ],
 }, null, 2));
 // Nom du cache = empreinte des fichiers : chaque nouvelle version du site remplace l'ancien cache
-const SHELL = ['index.html', 'app.js', 'styles.css', 'web.css', 'dl-web.js', 'pwa.js', 'icon-64.png', 'icon-192.png', 'manifest.webmanifest'];
+const SHELL = ['index.html', 'app.js', 'i18n.js', 'styles.css', 'web.css', 'dl-web.js', 'pwa.js', 'icon-64.png', 'icon-192.png', 'manifest.webmanifest',
+  ...fs.readdirSync(path.join(out, 'lang')).map((f) => 'lang/' + f)];
 const hash = require('crypto').createHash('sha256');
 for (const f of SHELL) hash.update(fs.readFileSync(path.join(out, f)));
 fs.writeFileSync(path.join(out, 'sw.js'), read('web/sw.js')

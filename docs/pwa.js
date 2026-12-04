@@ -22,8 +22,8 @@
   }
   if (hint) {
     hint.textContent = ios
-      ? 'Sur iPhone : dans Safari, touche Partager puis « Sur l\'écran d\'accueil ».'
-      : 'Sur Android : menu ⋮ du navigateur puis « Installer l\'application » ou « Ajouter à l\'écran d\'accueil ».';
+      ? t('Sur iPhone : dans Safari, touche Partager puis « Sur l\'écran d\'accueil ».')
+      : t('Sur Android : menu ⋮ du navigateur puis « Installer l\'application » ou « Ajouter à l\'écran d\'accueil ».');
   }
 
   let deferred = null;
@@ -31,7 +31,7 @@
     e.preventDefault();
     deferred = e;
     if (btn) btn.hidden = false;
-    if (hint && !ios) hint.textContent = 'Ou installe le site comme une appli, sans passer par un store.';
+    if (hint && !ios) hint.textContent = t('Ou installe le site comme une appli, sans passer par un store.');
   });
   btn?.addEventListener('click', async () => {
     if (!deferred) return;
@@ -46,6 +46,6 @@
   addEventListener('appinstalled', () => {
     deferred = null;
     if (btn) btn.hidden = true;
-    if (hint) hint.textContent = 'Appli installée : retrouve Deadlock Stats sur ton écran d\'accueil.';
+    if (hint) hint.textContent = t('Appli installée : retrouve Deadlock Stats sur ton écran d\'accueil.');
   });
 })();

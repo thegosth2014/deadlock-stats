@@ -61,7 +61,7 @@ test.beforeEach(async () => {
   const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'deadstats-e2e-'));
   // Pas de compte Steam détecté ni de détection du jeu : l'appli ne dépend que de l'API simulée
   fs.writeFileSync(path.join(userData, 'settings.json'), JSON.stringify({
-    autoAccount: false, autoShowOnGame: false, autoRecap: false, startHidden: false, screenRead: false,
+    uiLanguage: 'fr', autoAccount: false, autoShowOnGame: false, autoRecap: false, startHidden: false, screenRead: false,
   }));
   state = { userData, ...(await launch(userData)) };
   state.restart = async () => {
