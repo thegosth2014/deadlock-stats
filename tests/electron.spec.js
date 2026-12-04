@@ -9,16 +9,20 @@ const path = require('path');
 const { respond } = require('./mock-api');
 const { defineHistoryTests } = require('./history.cases');
 const { defineItemTests } = require('./items.cases');
+const { defineUpdateTests } = require('./update.cases');
 
 const ROOT = path.join(__dirname, '..');
 let server, apiUrl;
+// « Dernière release GitHub » simulée (sur /gh/latest) : 404 par défaut, aucun bandeau de mise à jour
+const NO_RELEASE = { status: 404, body: { message: 'Not Found' } };
+let ghRelease = NO_RELEASE;
 
 test.beforeAll(async () => {
   server = http.createServer((req, res) => {
-    const r = respond(req.url);
+    const r = req.url === '/gh/latest' ? { delay: 0, ...ghRelease } : respond(req.url);
     setTimeout(() => {
       res.writeHead(r.status, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify(r.body));
+      res.end(r.raw !== undefined ? r.raw : JSON.stringify(r.body));
     }, r.delay);
   });
   await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
@@ -41,7 +45,10 @@ let state = {};
 async function launch(userData) {
   const app = await _electron.launch({
     args: [ROOT],
-    env: { ...process.env, DEADSTATS_API_URL: apiUrl, DEADSTATS_USER_DATA: userData },
+    env: {
+      ...process.env, DEADSTATS_API_URL: apiUrl, DEADSTATS_USER_DATA: userData,
+      DEADSTATS_UPDATE_URL: apiUrl + '/gh/latest', DEADSTATS_NO_EXTERNAL: '1',
+    },
   });
   const page = await app.firstWindow();
   await page.waitForLoadState('domcontentloaded');
@@ -50,6 +57,7 @@ async function launch(userData) {
 }
 
 test.beforeEach(async () => {
+  ghRelease = NO_RELEASE;
   const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'deadstats-e2e-'));
   // Pas de compte Steam détecté ni de détection du jeu : l'appli ne dépend que de l'API simulée
   fs.writeFileSync(path.join(userData, 'settings.json'), JSON.stringify({
@@ -73,6 +81,10 @@ test.describe('Overlay — historique de recherche', () => {
 
 test.describe('Overlay — fiche des items', () => {
   defineItemTests(() => state);
+});
+
+test.describe('Overlay — mise à jour', () => {
+  defineUpdateTests(() => state, (r) => { ghRelease = r; });
 });
 
 test.describe('Overlay — fermeture', () => {

@@ -27,6 +27,8 @@
       <button data-tab="settings" class="tab-icon" title="Paramètres">⚙</button>
     </nav>
 
+    <div id="updateBar" class="upd" role="status" hidden data-desktop></div>
+
     <main>
       <!-- Profil joueur / détail de match -->
       <section id="tab-player" class="tab active">
@@ -212,6 +214,7 @@
         </div>
 
         <div class="row">
+          <button id="updateBtn" class="btn" data-desktop>Vérifier les mises à jour</button>
           <button id="clearCacheBtn" class="btn">Vider le cache</button>
           <button id="resetBtn" class="btn danger">Réinitialiser</button>
         </div>

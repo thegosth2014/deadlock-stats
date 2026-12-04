@@ -1,7 +1,7 @@
 // Tests e2e du site web : construit dans un dossier temporaire, servi en local,
 // avec l'API deadlock-api.com simulée dans le navigateur.
 'use strict';
-const { test } = require('@playwright/test');
+const { test, expect } = require('@playwright/test');
 const { execFileSync } = require('child_process');
 const http = require('http');
 const fs = require('fs');
@@ -56,4 +56,13 @@ test.describe('Site — historique de recherche', () => {
 
 test.describe('Site — fiche des items', () => {
   defineItemTests(() => state);
+});
+
+test.describe('Site — mise à jour', () => {
+  test('le site ne propose ni bandeau ni bouton de mise à jour', async () => {
+    const { page } = state;
+    await expect(page.locator('#updateBar')).toBeHidden();
+    await expect(page.locator('#updateBtn')).toBeHidden();
+    expect(await page.evaluate(() => typeof window.dl.checkUpdate)).toBe('undefined');
+  });
 });

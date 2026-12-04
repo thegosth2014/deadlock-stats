@@ -27,4 +27,7 @@ contextBridge.exposeInMainWorld('dl', {
   onGameState: (cb) => ipcRenderer.on('game:state', (_e, s) => cb(s)),
   onGameStarted: (cb) => ipcRenderer.on('game:started', () => cb()),
   onGameStopped: (cb) => ipcRenderer.on('game:stopped', () => cb()),
+  // Mises à jour
+  checkUpdate: () => ipcRenderer.invoke('update:check'),
+  openUpdate: (url) => ipcRenderer.invoke('update:open', url),
 });

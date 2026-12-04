@@ -79,6 +79,14 @@ Lecture de l'écran (adversaires)
     peux le changer dans la liste.
   - Le jeu doit être en plein écran fenêtré.
 
+Mises à jour
+  - Au démarrage puis toutes les 6 h, l'appli regarde la dernière release GitHub. Si une
+    version plus récente existe, un bandeau la propose : Télécharger (ouvre l'installateur
+    dans le navigateur), Ignorer (ne plus proposer cette version) ou ✕ (jusqu'au prochain
+    démarrage). Paramètres > « Vérifier les mises à jour » pour vérifier à la main.
+  - Seules les versions 0.2.1 et suivantes le font : depuis 0.1.0 ou 0.2.0, télécharge une
+    fois la nouvelle version sur le site.
+
 Zone de notification
   - L'icône « D » près de l'horloge : un clic affiche ou cache l'overlay, un clic droit
     ouvre le menu (partie en cours, paramètres, quitter).
@@ -114,7 +122,7 @@ En ligne (GitHub Pages)
   - Le bouton Télécharger pointe vers la dernière release GitHub du dépôt.
   - Pour mettre le site à jour, reconstruis-le avec l'adresse de la release, puis commit et push :
 
-      $env:DEADSTATS_DOWNLOAD_URL = 'https://github.com/thegosth2014/deadlock-stats/releases/latest/download/Deadlock-Stats-Setup-0.2.0.exe'
+      $env:DEADSTATS_DOWNLOAD_URL = 'https://github.com/thegosth2014/deadlock-stats/releases/latest/download/Deadlock-Stats-Setup-0.2.1.exe'
       npm run build:web
 
   - Nouvelle version de l'appli (signée par SignPath) : change « version » dans

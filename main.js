@@ -1,4 +1,4 @@
-const { app, BrowserWindow, globalShortcut, ipcMain, screen, Tray, Menu, nativeImage, dialog } = require('electron');
+const { app, BrowserWindow, globalShortcut, ipcMain, screen, Tray, Menu, nativeImage, dialog, shell } = require('electron');
 const { execFile } = require('child_process');
 const os = require('os');
 const vision = require('./vision');
@@ -12,6 +12,8 @@ const TRAY_ICON = path.join(__dirname, 'assets', 'icon-32.png');
 // (DEADSTATS_API_URL, DEADSTATS_USER_DATA). En usage normal, ces variables sont absentes.
 const API = process.env.DEADSTATS_API_URL || 'https://api.deadlock-api.com';
 if (process.env.DEADSTATS_USER_DATA) app.setPath('userData', process.env.DEADSTATS_USER_DATA);
+const REPO_URL = 'https://github.com/thegosth2014/deadlock-stats/';
+const UPDATE_URL = process.env.DEADSTATS_UPDATE_URL || 'https://api.github.com/repos/thegosth2014/deadlock-stats/releases/latest';
 
 // ---------- Paramètres (sauvegardés dans %APPDATA%/Deadlock Stats/settings.json) ----------
 const DEFAULTS = {
@@ -43,6 +45,7 @@ const DEFAULTS = {
   closeToTray: true,       // ✕ range dans la zone de notification au lieu de quitter
   startHidden: false,      // démarrer directement dans la zone de notification
   bounds: null,            // position/taille de la fenêtre
+  skippedUpdate: '',       // version proposée que l'utilisateur a choisi d'ignorer
 };
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
 let settings = { ...DEFAULTS };
@@ -377,6 +380,52 @@ ipcMain.handle('settings:reset', () => {
   applyWindowSettings();
   saveSettings();
   return settings;
+});
+
+// ---------- Mises à jour (dernière release GitHub) ----------
+const parseVersion = (v) => {
+  const m = /^v?(\d+)\.(\d+)\.(\d+)$/.exec(String(v || '').trim());
+  return m ? m.slice(1).map(Number) : null;
+};
+function newerThan(a, b) {
+  for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i];
+  return false;
+}
+const isRepoUrl = (u) => typeof u === 'string' && u.startsWith(REPO_URL) && !/[\s"'<>]/.test(u);
+
+ipcMain.handle('update:check', async () => {
+  try {
+    const res = await fetch(UPDATE_URL, {
+      headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Deadlock-Stats' },
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!res.ok) return null;
+    const rel = await res.json();
+    if (!rel || rel.draft || rel.prerelease) return null;
+    const current = app.getVersion();
+    const latest = parseVersion(rel.tag_name);
+    const mine = parseVersion(current);
+    if (!latest || !mine) return null;
+    const exe = (Array.isArray(rel.assets) ? rel.assets : [])
+      .find((a) => a && /\.exe$/i.test(a.name || '') && isRepoUrl(a.browser_download_url));
+    const page = isRepoUrl(rel.html_url) ? rel.html_url : REPO_URL + 'releases/latest';
+    return {
+      current,
+      latest: latest.join('.'),
+      available: newerThan(latest, mine),
+      page,
+      download: exe ? exe.browser_download_url : page,
+    };
+  } catch {
+    return null;
+  }
+});
+
+ipcMain.handle('update:open', (_e, url) => {
+  if (!isRepoUrl(url)) return false;
+  if (process.env.DEADSTATS_NO_EXTERNAL) global.__openedUrl = url; // tests : pas de navigateur
+  else shell.openExternal(url);
+  return true;
 });
 
 ipcMain.handle('cache:clear', () => {

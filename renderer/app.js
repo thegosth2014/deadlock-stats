@@ -1128,6 +1128,48 @@ $('#setMatchCount').addEventListener('change', async (e) => {
 $('#setLiveRefresh').addEventListener('change', async (e) => {
   await saveSetting({ liveRefresh: Number(e.target.value) }); scheduleLive(); flash('Enregistré');
 });
+// ---------- Mises à jour ----------
+// L'appli demande la dernière release GitHub au démarrage puis toutes les 6 h.
+// Le site n'a pas dl.checkUpdate : rien ne s'affiche.
+let updateInfo = null;
+let updateClosed = false; // ✕ : caché jusqu'au prochain démarrage
+
+function drawUpdate() {
+  const bar = $('#updateBar');
+  if (!bar) return;
+  const u = updateInfo;
+  if (!u || !u.available || updateClosed || S.skippedUpdate === u.latest) { bar.hidden = true; bar.innerHTML = ''; return; }
+  bar.innerHTML = `<span class="upd-text">Nouvelle version <b>${esc(u.latest)}</b> disponible <span class="muted">(tu as ${esc(u.current)})</span></span>
+    <button class="btn upd-get" data-upd="get">Télécharger</button>
+    <button class="btn upd-skip" data-upd="skip" title="Ne plus proposer cette version">Ignorer</button>
+    <button class="upd-close" data-upd="close" title="Fermer" aria-label="Fermer">✕</button>`;
+  bar.hidden = false;
+}
+
+async function checkUpdate(manual = false) {
+  if (!dl.checkUpdate) return null;
+  let u = null;
+  try { u = await dl.checkUpdate(); } catch { u = null; }
+  if (u) updateInfo = u;
+  if (manual) {
+    if (!u) flash('Impossible de vérifier les mises à jour');
+    else if (!u.available) flash(`Tu as la dernière version (${u.current})`);
+    else { updateClosed = false; if (S.skippedUpdate === u.latest) await saveSetting({ skippedUpdate: '' }); }
+  }
+  drawUpdate();
+  return u;
+}
+
+$('#updateBar')?.addEventListener('click', async (e) => {
+  const act = e.target.closest('[data-upd]')?.dataset.upd;
+  if (!act || !updateInfo) return;
+  if (act === 'get') await dl.openUpdate(updateInfo.download);
+  else if (act === 'skip') await saveSetting({ skippedUpdate: updateInfo.latest });
+  else updateClosed = true;
+  drawUpdate();
+});
+$('#updateBtn')?.addEventListener('click', () => checkUpdate(true));
+
 $('#clearCacheBtn').addEventListener('click', async () => { await dl.clearCache(); flash('Cache vidé'); });
 $('#resetBtn').addEventListener('click', async () => {
   S = await dl.resetSettings();
@@ -1408,6 +1450,7 @@ dl.onNavTab((t) => openTab(t));
   updateGameBadge();
   $('#opacity').value = S.opacity;
   $('#periodFilter').value = String(S.defaultPeriod);
+  if (dl.checkUpdate) { checkUpdate(); setInterval(checkUpdate, 6 * 3600 * 1000); }
   loading($('#heroesView'), 'Chargement des données du jeu…');
   try {
     await reloadAssets();
