@@ -1,0 +1,30 @@
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('dl', {
+  get: (path) => ipcRenderer.invoke('api:get', path),
+  getSettings: () => ipcRenderer.invoke('settings:get'),
+  setSettings: (patch) => ipcRenderer.invoke('settings:set', patch),
+  resetSettings: () => ipcRenderer.invoke('settings:reset'),
+  clearCache: () => ipcRenderer.invoke('cache:clear'),
+  hide: () => ipcRenderer.send('win:hide'),
+  show: () => ipcRenderer.send('win:show'),
+  toggle: () => ipcRenderer.send('win:toggle'),
+  quit: () => ipcRenderer.send('win:quit'),
+  onState: (cb) => ipcRenderer.on('win:state', (_e, s) => cb(s)),
+  onAnim: (cb) => ipcRenderer.on('win:anim', (_e, a) => cb(a)),
+  onNavTab: (cb) => ipcRenderer.on('nav:tab', (_e, t) => cb(t)),
+  // Lecture de l'écran
+  visionStatus: () => ipcRenderer.invoke('vision:status'),
+  calibrate: (delay) => ipcRenderer.invoke('vision:calibrate', delay),
+  scanNow: () => ipcRenderer.invoke('vision:scanNow'),
+  visionRearm: (reason) => ipcRenderer.invoke('vision:rearm', reason),
+  onRearmed: (cb) => ipcRenderer.on('vision:rearmed', (_e, r) => cb(r)),
+  onVision: (cb) => ipcRenderer.on('vision:result', (_e, r) => cb(r)),
+  onCountdown: (cb) => ipcRenderer.on('vision:countdown', (_e, s) => cb(s)),
+  onSettingsChanged: (cb) => ipcRenderer.on('settings:changed', (_e, s) => cb(s)),
+  // Connexion locale au jeu
+  getGame: () => ipcRenderer.invoke('game:get'),
+  onGameState: (cb) => ipcRenderer.on('game:state', (_e, s) => cb(s)),
+  onGameStarted: (cb) => ipcRenderer.on('game:started', () => cb()),
+  onGameStopped: (cb) => ipcRenderer.on('game:stopped', () => cb()),
+});

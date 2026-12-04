@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; img-src 'self' https: data:; style-src 'self' 'unsafe-inline'; script-src 'self'" />
+  <title>Deadlock Stats</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="shell">
+    <header class="titlebar" data-desktop>
+      <span class="logo">DEADLOCK<b>STATS</b></span>
+      <div class="title-actions">
+        <span id="gameBadge" class="game-badge">○ Hors jeu</span>
+        <input id="opacity" type="range" min="0.3" max="1" step="0.05" value="1" title="Opacité" />
+        <button id="hideBtn" title="Masquer">—</button>
+        <button id="quitBtn" title="Quitter">✕</button>
+      </div>
+    </header>
+
+    <nav class="tabs">
+      <button data-tab="player" class="active">Joueur</button>
+      <button data-tab="live">Live</button>
+      <button data-tab="heroes">Héros</button>
+      <button data-tab="builds">Builds</button>
+      <button data-tab="settings" class="tab-icon" title="Paramètres">⚙</button>
+    </nav>
+
+    <main>
+      <!-- Profil joueur / détail de match -->
+      <section id="tab-player" class="tab active">
+        <form id="searchForm" class="row">
+          <input id="searchInput" placeholder="Pseudo Steam, SteamID ou lien de profil" autocomplete="off" />
+          <button type="submit">Chercher</button>
+        </form>
+        <div id="recentSearches"></div>
+        <div id="searchResults"></div>
+        <div id="playerView"></div>
+      </section>
+
+      <!-- Partie en cours -->
+      <section id="tab-live" class="tab">
+        <form id="liveForm" class="row">
+          <input id="liveInput" placeholder="Ton SteamID (ou définis-le dans ⚙)" autocomplete="off" />
+          <button type="submit">Voir le live</button>
+        </form>
+        <div id="matchAdvice"></div>
+        <div id="liveView"></div>
+      </section>
+
+      <!-- Tier list des héros -->
+      <section id="tab-heroes" class="tab">
+        <div class="row">
+          <select id="rankFilter"></select>
+          <select id="periodFilter">
+            <option value="7">7 jours</option>
+            <option value="14">14 jours</option>
+            <option value="30">30 jours</option>
+          </select>
+          <select id="sortFilter">
+            <option value="winrate">Winrate</option>
+            <option value="pickrate">Pickrate</option>
+            <option value="kda">KDA</option>
+          </select>
+        </div>
+        <div id="heroesView"></div>
+      </section>
+
+      <!-- Builds -->
+      <section id="tab-builds" class="tab">
+        <div class="row">
+          <select id="heroSelect"></select>
+        </div>
+        <div class="card">
+          <h3>Conseiller de build <span class="muted small">— clique sur les héros adverses (6 max)</span></h3>
+          <div id="autoTag" class="small ok" style="margin-bottom:6px"></div>
+          <div id="enemyPicker" class="picker"></div>
+          <div class="row tight">
+            <button class="btn" id="adviseBtn">Conseiller un build</button>
+            <button class="btn" id="clearEnemiesBtn">Effacer</button>
+          </div>
+        </div>
+        <div id="adviceView"></div>
+        <div id="buildsView"></div>
+      </section>
+
+      <!-- Paramètres -->
+      <section id="tab-settings" class="tab">
+        <!-- data-desktop : réservé à l'appli, caché sur le site web -->
+        <div class="card" data-desktop>
+          <h3>Connexion au jeu</h3>
+          <div id="gameStatus" class="small" style="margin-bottom:8px"></div>
+          <label class="check"><input id="setAutoAccount" type="checkbox" /> Utiliser automatiquement le compte Steam de ce PC</label>
+          <label class="check"><input id="setAutoShow" type="checkbox" /> Quand Deadlock démarre : afficher l'overlay et chercher ma partie</label>
+          <label class="check"><input id="setAutoRecap" type="checkbox" /> À la fin d'une partie : ouvrir le récap des 12 joueurs</label>
+        </div>
+
+        <div class="card" data-desktop>
+          <h3>Lecture de l'écran (adversaires)</h3>
+          <div class="muted small" style="margin-bottom:8px">
+            Deadlock Stats reconnaît les portraits des héros dans la barre du haut du jeu, à partir d'une capture d'écran (comme OBS).
+            Rien n'est lu dans la mémoire du jeu. Les captures n'ont lieu qu'au début de la partie : une fois les adversaires reconnus, ils sont retenus et plus aucune capture n'est prise jusqu'à la partie suivante.
+            Le jeu doit être en <b>plein écran fenêtré</b>.
+          </div>
+          <label class="check"><input id="setScreenRead" type="checkbox" /> Activer la lecture de l'écran</label>
+          <div id="visionStatus" class="small" style="margin:6px 0"></div>
+          <div class="row tight">
+            <button class="btn" id="calibBtn" title="Lance le compte à rebours : retourne dans le jeu, la capture est prise au bout de 5 s">Calibrer (capture dans 5 s)</button>
+            <button class="btn" id="scanBtn" title="Reprend une capture et remplace les héros retenus">Relire l'écran</button>
+          </div>
+        </div>
+
+        <div class="card" data-desktop>
+          <h3>Zone de notification (barre des tâches)</h3>
+          <label class="check"><input id="setCloseToTray" type="checkbox" /> Le bouton ✕ range l'overlay près de l'horloge au lieu de le fermer</label>
+          <label class="check"><input id="setTaskbar" type="checkbox" /> Afficher aussi un bouton dans la barre des tâches</label>
+          <label class="check"><input id="setStartHidden" type="checkbox" /> Démarrer directement réduit près de l'horloge</label>
+          <div class="muted small" style="margin-top:6px">Clic sur l'icône « D » près de l'horloge : afficher/cacher. Clic droit : menu.</div>
+        </div>
+
+        <div class="card">
+          <h3>Mon compte (manuel)</h3>
+          <div class="field">
+            <label for="setAccount">Mon SteamID (ou lien de profil)</label>
+            <div class="row tight">
+              <input id="setAccount" placeholder="ex. 76561198…" autocomplete="off" />
+              <button id="setAccountBtn" class="btn">Valider</button>
+            </div>
+            <div id="setAccountInfo" class="muted small"></div>
+          </div>
+        </div>
+
+        <div class="card" data-desktop>
+          <h3>Overlay</h3>
+          <div class="field">
+            <label for="setHotkey">Raccourci afficher/masquer</label>
+            <input id="setHotkey" readonly placeholder="Clique puis appuie sur une combinaison" />
+            <div id="hotkeyInfo" class="muted small"></div>
+          </div>
+          <div class="field">
+            <label for="setOpacity">Opacité <span id="opacityVal" class="muted"></span></label>
+            <input id="setOpacity" type="range" min="0.3" max="1" step="0.05" />
+          </div>
+          <label class="check"><input id="setOnTop" type="checkbox" /> Toujours au premier plan</label>
+          <label class="check"><input id="setAnimations" type="checkbox" /> Animations fluides (fondu et glissement)</label>
+        </div>
+
+        <div class="card" data-desktop>
+          <h3>Façon de cacher l'overlay</h3>
+          <div class="field">
+            <label for="setHideMode">Quand j'appuie sur le raccourci ou sur —</label>
+            <select id="setHideMode">
+              <option value="hide">Masquer complètement</option>
+              <option value="mini">Réduire à la barre de titre</option>
+              <option value="ghost">Mode fantôme (transparent, les clics passent au jeu)</option>
+            </select>
+            <div id="hideModeInfo" class="muted small"></div>
+          </div>
+          <div class="field" id="ghostField">
+            <label for="setGhostOpacity">Opacité en mode fantôme <span id="ghostVal" class="muted"></span></label>
+            <input id="setGhostOpacity" type="range" min="0.1" max="0.8" step="0.05" />
+          </div>
+          <label class="check"><input id="setAutoHide" type="checkbox" /> Cacher automatiquement quand je clique dans le jeu</label>
+        </div>
+
+        <div class="card">
+          <h3>Données</h3>
+          <div class="field">
+            <label for="setLang">Langue des noms (héros, items)</label>
+            <select id="setLang">
+              <option value="french">Français</option>
+              <option value="english">English</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="setBuildLang">Langue des builds</label>
+            <select id="setBuildLang">
+              <option value="">Toutes</option>
+              <option value="French">Français</option>
+              <option value="English">Anglais</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="setPeriod">Période par défaut (tier list)</label>
+            <select id="setPeriod">
+              <option value="7">7 jours</option>
+              <option value="14">14 jours</option>
+              <option value="30">30 jours</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="setRank">Rang par défaut (tier list)</label>
+            <select id="setRank"></select>
+          </div>
+          <div class="field">
+            <label for="setMatchCount">Matchs affichés dans un profil</label>
+            <select id="setMatchCount">
+              <option value="10">10</option>
+              <option value="20">20</option>
+              <option value="50">50</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="setLiveRefresh">Rafraîchissement « Live »</label>
+            <select id="setLiveRefresh">
+              <option value="0">Désactivé</option>
+              <option value="30">30 s</option>
+              <option value="60">1 min</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="row">
+          <button id="clearCacheBtn" class="btn">Vider le cache</button>
+          <button id="resetBtn" class="btn danger">Réinitialiser</button>
+        </div>
+        <div id="settingsMsg" class="muted small"></div>
+      </section>
+    </main>
+
+    <div id="toast" class="toast"></div>
+    <footer id="footer" data-desktop>Données : deadlock-api.com</footer>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>

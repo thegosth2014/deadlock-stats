@@ -1,0 +1,48 @@
+  <section class="site-app" id="appli">
+    <div class="site-app-text">
+      <h2>En partie, l'overlay prend le relais</h2>
+      <p>L'appli Windows affiche ces mêmes outils par-dessus Deadlock et ajoute ce qu'un site ne peut pas faire :</p>
+      <ul>
+        <li><b>Détection de la partie</b> : ton compte Steam et le lancement du jeu sont reconnus tout seuls.</li>
+        <li><b>Adversaires lus à l'écran</b> au début de chaque partie, puis le build conseillé contre eux dans l'onglet Live.</li>
+        <li><b>Récap automatique</b> des 12 joueurs à la fin du match.</li>
+        <li><b>Ctrl+Shift+D</b> pour l'afficher ou le cacher, mode fantôme, icône près de l'horloge.</li>
+      </ul>
+      <a class="site-cta big" href="{{download}}">Télécharger pour Windows</a>
+      <div class="site-meta">Version {{version}}{{size}} · Windows 10 et 11 · rien n'est lu dans la mémoire du jeu</div>
+    </div>
+    <figure class="site-shot">
+      <img src="overlay.png" width="500" height="688" alt="L'overlay Deadlock Stats en partie : build conseillé contre l'équipe adverse">
+    </figure>
+  </section>
+
+  <section class="site-faq" id="questions">
+    <h2>Questions fréquentes</h2>
+    <details open>
+      <summary>Comment voir les stats d'un joueur Deadlock ?</summary>
+      <p>Dans l'onglet Joueur, tape son pseudo Steam, son SteamID ou le lien de son profil Steam. Deadlock Stats affiche son rang,
+        son winrate, son KDA, ses héros les plus joués et l'historique de toutes ses parties. Un clic sur un match montre les 12 joueurs.</p>
+    </details>
+    <details>
+      <summary>Quel est le meilleur héros de Deadlock en ce moment ?</summary>
+      <p>L'onglet Héros classe tous les héros de S à D selon leur winrate, leur pickrate et leur KDA, sur 7, 14 ou 30 jours
+        et à partir du rang de ton choix. Les données se mettent à jour en continu.</p>
+    </details>
+    <details>
+      <summary>Quel build faire contre une équipe adverse ?</summary>
+      <p>Dans l'onglet Builds, choisis ton héros puis clique sur les héros adverses : le conseiller propose les items du début,
+        du milieu et de la fin de partie qui gagnent le plus souvent contre eux, et les items qui les contrent le mieux.</p>
+    </details>
+    <details>
+      <summary>L'appli Windows est-elle sans risque pour mon compte ?</summary>
+      <p>Oui : Deadlock Stats ne lit jamais la mémoire du jeu et ne modifie aucun fichier. Les adversaires sont reconnus à partir
+        d'une simple capture d'écran, comme le fait un logiciel d'enregistrement.</p>
+    </details>
+  </section>
+
+  <footer class="site-foot">
+    Données : <a href="https://deadlock-api.com">deadlock-api.com</a> · Deadlock Stats n'est pas affilié à Valve.<br>
+    <a href="https://github.com/thegosth2014/deadlock-stats">Code source (MIT)</a> ·
+    <a href="https://github.com/thegosth2014/deadlock-stats#code-signing-policy">Code signing policy</a> ·
+    Free code signing provided by <a href="https://about.signpath.io">SignPath.io</a>, certificate by <a href="https://signpath.org">SignPath Foundation</a>
+  </footer>

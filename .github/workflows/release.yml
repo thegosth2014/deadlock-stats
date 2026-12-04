@@ -1,0 +1,86 @@
+# Construit l'installateur Windows, le fait signer par SignPath Foundation, puis publie la release.
+# Se déclenche en poussant un tag vX.Y.Z (même numéro que "version" dans package.json).
+#
+# À configurer dans GitHub > Settings > Secrets and variables > Actions :
+#   secret   SIGNPATH_API_TOKEN          jeton API de l'utilisateur CI dans SignPath
+#   variable SIGNPATH_ORGANIZATION_ID    ID de l'organisation SignPath
+#   variable SIGNPATH_PROJECT_SLUG       (facultatif, par défaut deadlock-stats)
+#   variable SIGNPATH_POLICY_SLUG        (facultatif, par défaut release-signing)
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  build-sign-release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Installer les dépendances
+        run: npm ci
+
+      - name: Vérifier que le tag correspond à la version
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ("v$version" -ne "${{ github.ref_name }}") {
+            throw "Le tag ${{ github.ref_name }} ne correspond pas à la version $version de package.json"
+          }
+
+      - name: Construire l'installateur (non signé)
+        run: npx electron-builder --win --publish never
+
+      - name: Envoyer l'installateur non signé
+        id: upload-unsigned
+        uses: actions/upload-artifact@v4
+        with:
+          name: installer-unsigned
+          path: dist/Deadlock-Stats-Setup-*.exe
+          if-no-files-found: error
+
+      - name: Signer avec SignPath (approbation manuelle dans SignPath)
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'deadlock-stats' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG || 'release-signing' }}
+          github-artifact-id: ${{ steps.upload-unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          # Laisse 3 h pour approuver la demande dans SignPath
+          wait-for-completion-timeout-in-seconds: 10800
+          output-artifact-directory: signed
+
+      - name: Garder l'installateur signé
+        uses: actions/upload-artifact@v4
+        with:
+          name: installer-signed
+          path: signed/*.exe
+          if-no-files-found: error
+
+      - name: Créer la release GitHub
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $exe = Get-ChildItem signed -Filter *.exe | Select-Object -First 1
+          $notes = @"
+          Installateur Windows signé.
+
+          [Code signing policy](https://github.com/${{ github.repository }}#code-signing-policy) · Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org)
+          "@
+          gh release create "${{ github.ref_name }}" $exe.FullName --title "Deadlock Stats ${{ github.ref_name }}" --notes $notes --generate-notes

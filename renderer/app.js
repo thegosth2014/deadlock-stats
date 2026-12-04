@@ -1,0 +1,1316 @@
+'use strict';
+
+const STEAM64_BASE = 76561197960265728n;
+const $ = (s) => document.querySelector(s);
+let S = {}; // paramètres courants
+
+// ---------- Utilitaires ----------
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>
+  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pct = (x) => (x * 100).toFixed(1) + '%';
+const kda = (k, d, a) => ((k + a) / Math.max(1, d)).toFixed(2);
+const dur = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const souls = (n) => (n / 1000).toFixed(1) + 'k';
+const ago = (unix) => {
+  const m = Math.floor((Date.now() / 1000 - unix) / 60);
+  if (m < 60) return `il y a ${m} min`;
+  if (m < 1440) return `il y a ${Math.floor(m / 60)} h`;
+  return `il y a ${Math.floor(m / 1440)} j`;
+};
+const sinceDays = (d) => Math.floor((Date.now() / 1000 - d * 86400) / 3600) * 3600;
+const loading = (el, t = 'Chargement…') => (el.innerHTML = `<div class="msg">${t}</div>`);
+const fail = (el, e) => (el.innerHTML = `<div class="msg err">${esc(e.message || e)}</div>`);
+const sum = (arr, f) => arr.reduce((s, x) => s + f(x), 0);
+
+function parseAccountId(q) {
+  q = String(q || '').trim();
+  const url = q.match(/steamcommunity\.com\/profiles\/(\d{17})/);
+  if (url) q = url[1];
+  if (/^\d{17}$/.test(q)) return Number(BigInt(q) - STEAM64_BASE);
+  if (/^\d{1,10}$/.test(q)) return Number(q);
+  const id3 = q.match(/^\[?U:1:(\d+)\]?$/);
+  if (id3) return Number(id3[1]);
+  return null;
+}
+
+// ---------- Assets ----------
+const assets = { heroes: new Map(), items: new Map(), ranks: new Map() };
+
+async function loadAssets() {
+  const lang = `language=${encodeURIComponent(S.assetLanguage || 'english')}`;
+  const [heroes, items, ranks] = await Promise.all([
+    dl.get(`/v1/assets/heroes?only_active=true&${lang}`),
+    dl.get(`/v1/assets/items/by-type/upgrade?${lang}`),
+    dl.get(`/v1/assets/ranks?${lang}`),
+  ]);
+  assets.heroes.clear(); assets.items.clear(); assets.ranks.clear();
+  heroes.filter((h) => h.player_selectable !== false && !h.disabled)
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .forEach((h) => assets.heroes.set(h.id, h));
+  items.forEach((i) => assets.items.set(i.id, i));
+  ranks.forEach((r) => assets.ranks.set(r.tier, r));
+}
+
+const hero = (id) => assets.heroes.get(id) || { name: `Héros #${id}`, images: {} };
+const heroIcon = (id) => {
+  const im = hero(id).images || {};
+  return im.icon_image_small_webp || im.icon_image_small || im.icon_hero_card || '';
+};
+function rankInfo(badge) {
+  if (!badge) return { name: 'Non classé', img: '' };
+  const tier = Math.floor(badge / 10), sub = badge % 10;
+  const r = assets.ranks.get(tier);
+  if (!r) return { name: `Badge ${badge}`, img: '' };
+  const im = r.images || {};
+  return {
+    name: `${r.name} ${sub || ''}`.trim(),
+    img: im[`small_subrank${sub}_webp`] || im[`small_subrank${sub}`] || im.small_webp || im.small || '',
+  };
+}
+function itemTile(id, extraTitle = '') {
+  const it = assets.items.get(id);
+  if (!it) return '';
+  const img = it.shop_image_small || it.shop_image_webp || it.shop_image || it.image_webp || it.image || '';
+  const title = `${it.name}${it.cost ? ` (${it.cost} âmes)` : ''}${extraTitle}`;
+  return `<div class="item ${esc(it.item_slot_type)}" title="${esc(title)}"><img src="${esc(img)}" alt=""></div>`;
+}
+
+// Noms Steam + rangs d'une liste de joueurs, en 2 requêtes groupées
+async function playersInfo(ids) {
+  const list = [...new Set(ids)].filter(Boolean).join(',');
+  const names = new Map(), ranks = new Map();
+  if (!list) return { names, ranks };
+  const [profiles, rankList] = await Promise.all([
+    dl.get(`/v1/players/steam?account_ids=${list}`).catch(() => []),
+    dl.get(`/v1/players/rank?account_ids=${list}`).catch(() => []),
+  ]);
+  profiles.forEach((p) => names.set(p.account_id, p));
+  rankList.forEach((r) => ranks.set(r.account_id, r.badge));
+  return { names, ranks };
+}
+
+// ---------- Onglets & fenêtre ----------
+const tabHandlers = {};
+function openTab(name) {
+  document.querySelectorAll('.tabs button, .tab').forEach((x) => x.classList.remove('active'));
+  document.querySelector(`.tabs button[data-tab="${name}"]`).classList.add('active');
+  $(`#tab-${name}`).classList.add('active');
+  tabHandlers[name]?.();
+}
+document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => openTab(b.dataset.tab)));
+$('#hideBtn').addEventListener('click', () => dl.toggle());
+dl.onAnim((a) => {
+  const sh = $('.shell');
+  sh.classList.remove('anim-in', 'anim-out');
+  void sh.offsetWidth; // relance l'animation
+  sh.classList.add(a === 'in' ? 'anim-in' : 'anim-out');
+});
+dl.onState(({ hidden, mode }) => {
+  // En mode réduit, le bouton — sert à redéplier l'overlay
+  $('#hideBtn').textContent = hidden && mode === 'mini' ? '▢' : '—';
+  $('#hideBtn').title = hidden && mode === 'mini' ? 'Déplier' : 'Cacher';
+});
+$('#quitBtn').addEventListener('click', () => dl.quit());
+$('#opacity').addEventListener('input', (e) => saveSetting({ opacity: Number(e.target.value) }));
+
+// Lien cliquable vers un profil joueur
+function bindPlayerLinks(root) {
+  root.querySelectorAll('[data-player]').forEach((el) =>
+    el.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openTab('player');
+      showPlayer(Number(el.dataset.player));
+    }));
+}
+
+// =====================================================================
+// 1) PROFIL JOUEUR + DÉTAIL DE MATCH
+// =====================================================================
+const navStack = []; // pile de navigation de l'onglet Joueur
+function navigate(fn) { navStack.push(fn); fn(); }
+function backButton() {
+  return navStack.length > 1 ? '<button class="back" id="backBtn">← Retour</button>' : '';
+}
+function bindBack(view) {
+  view.querySelector('#backBtn')?.addEventListener('click', () => { navStack.pop(); navStack[navStack.length - 1](); });
+}
+
+$('#searchForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const q = $('#searchInput').value;
+  if (!q.trim()) return;
+  const results = $('#searchResults');
+  $('#playerView').innerHTML = '';
+
+  const id = parseAccountId(q);
+  if (id !== null) { results.innerHTML = ''; return showPlayer(id, true); }
+
+  loading(results, 'Recherche…');
+  try {
+    const list = await dl.get(`/v1/players/steam-search?search_query=${encodeURIComponent(q.trim())}&limit=10`);
+    if (!list.length) return (results.innerHTML = '<div class="msg">Aucun joueur trouvé (il faut avoir joué récemment).</div>');
+    results.innerHTML = `<div class="card">${list.map((p) => `
+      <div class="result" data-id="${p.account_id}">
+        <img src="${esc(p.avatarmedium || p.avatar)}" alt="">
+        <div class="grow"><div>${esc(p.personaname)}</div>
+        <div class="muted small">${p.matches_played_last_30d} matchs / 30 j${p.countrycode ? ' · ' + esc(p.countrycode) : ''}</div></div>
+      </div>`).join('')}</div>`;
+    results.querySelectorAll('.result').forEach((r) =>
+      r.addEventListener('click', () => { results.innerHTML = ''; showPlayer(Number(r.dataset.id), true); }));
+  } catch (err) { fail(results, err); }
+});
+
+// ---------- Historique de recherche (gardé sur ce PC / dans ce navigateur) ----------
+const RECENT_KEY = 'deadlockstats:recentPlayers';
+const RECENT_MAX = 12;
+function loadRecent() {
+  try { return JSON.parse(localStorage.getItem(RECENT_KEY)) || []; } catch { return []; }
+}
+function saveRecent(list) {
+  try { localStorage.setItem(RECENT_KEY, JSON.stringify(list.slice(0, RECENT_MAX))); } catch { /* stockage indisponible */ }
+}
+// Ajoute un profil consulté en tête de l'historique (sauf le tien)
+function rememberPlayer(id, p) {
+  if (!id || id === myId()) return;
+  const list = loadRecent().filter((x) => x.id !== id);
+  list.unshift({ id, name: p.personaname || `Joueur ${id}`, avatar: p.avatarmedium || p.avatar || '', t: Date.now() });
+  saveRecent(list);
+}
+function drawRecent() {
+  const box = $('#recentSearches');
+  const list = loadRecent();
+  if (!list.length) { box.innerHTML = ''; return; }
+  box.innerHTML = `<div class="card recent">
+    <div class="recent-head"><h3>Recherches récentes</h3><button class="link-btn" id="recentClear" type="button">Tout effacer</button></div>
+    <div class="recent-list">${list.map((x) => `
+      <div class="recent-item" data-id="${x.id}" role="button" tabindex="0" title="Ouvrir le profil de ${esc(x.name)}">
+        ${x.avatar ? `<img src="${esc(x.avatar)}" alt="">` : '<span class="recent-noimg"></span>'}
+        <span class="recent-name">${esc(x.name)}</span>
+        <button class="recent-del" type="button" data-del="${x.id}" title="Retirer de l'historique" aria-label="Retirer ${esc(x.name)}">×</button>
+      </div>`).join('')}</div>
+  </div>`;
+  box.querySelector('#recentClear').addEventListener('click', () => { saveRecent([]); drawRecent(); });
+  box.querySelectorAll('.recent-item').forEach((el) => {
+    const open = () => { $('#searchResults').innerHTML = ''; box.innerHTML = ''; showPlayer(Number(el.dataset.id), true); };
+    el.addEventListener('click', open);
+    el.addEventListener('keydown', (e) => { if (e.key === 'Enter') open(); });
+  });
+  box.querySelectorAll('.recent-del').forEach((b) => b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    saveRecent(loadRecent().filter((x) => x.id !== Number(b.dataset.del)));
+    drawRecent();
+    $('#searchInput').focus(); // garde la liste ouverte
+  }));
+}
+// L'historique s'affiche quand on clique dans la barre de recherche, et disparaît quand on en sort
+$('#searchInput').addEventListener('focus', drawRecent);
+$('#searchInput').addEventListener('click', (e) => { if (!e.target.value.trim()) drawRecent(); });
+$('#searchInput').addEventListener('input', (e) => { if (e.target.value.trim()) $('#recentSearches').innerHTML = ''; else drawRecent(); });
+$('#tab-player').addEventListener('focusout', () => setTimeout(() => {
+  if (!$('#tab-player').contains(document.activeElement) && $('#playerView').innerHTML) $('#recentSearches').innerHTML = '';
+}, 150));
+$('#searchForm').addEventListener('submit', () => { $('#recentSearches').innerHTML = ''; });
+
+const isWin =(m) => (m.player_match_outcome ? m.player_match_outcome === 1 : m.match_result === m.player_team);
+
+function showPlayer(id, fresh = false) {
+  if (fresh) navStack.length = 0;
+  navigate(() => renderPlayer(id));
+}
+
+async function renderPlayer(id) {
+  const view = $('#playerView');
+  loading(view);
+  try {
+    const [profiles, rank, hist] = await Promise.all([
+      dl.get(`/v1/players/steam?account_ids=${id}`).catch(() => []),
+      dl.get(`/v1/players/${id}/rank`).catch(() => null),
+      dl.get(`/v1/players/${id}/match-history`),
+    ]);
+    const p = profiles[0] || { personaname: `Joueur ${id}`, avatarfull: '' };
+    rememberPlayer(id, p);
+    const matches = [...hist].sort((a, b) => b.start_time - a.start_time);
+    if (!matches.length) {
+      view.innerHTML = backButton() + '<div class="msg">Aucun match trouvé pour ce joueur (profil privé ?).</div>';
+      return bindBack(view);
+    }
+
+    const r = rankInfo(rank?.badge);
+    const isMe = myId() === id;
+
+    // --- Stats de carrière (toute la vie du compte) ---
+    const agg = (list) => {
+      const n = list.length, w = sum(list, (m) => (isWin(m) ? 1 : 0));
+      const k = sum(list, (m) => m.player_kills), d = sum(list, (m) => m.player_deaths), a = sum(list, (m) => m.player_assists);
+      return { n, w, k, d, a, wr: n ? w / n : 0, souls: n ? sum(list, (m) => m.net_worth) / n : 0, time: sum(list, (m) => m.match_duration_s || 0) };
+    };
+    const career = agg(matches);
+    const recentN = Number(S.matchCount) || 20;
+    const form = agg(matches.slice(0, recentN));
+    const first = matches[matches.length - 1];
+
+    const byHero = new Map();
+    for (const m of matches) {
+      if (!byHero.has(m.hero_id)) byHero.set(m.hero_id, []);
+      byHero.get(m.hero_id).push(m);
+    }
+    const heroRows = [...byHero.entries()].map(([hid, list]) => ({ hid, ...agg(list), last: list[0].start_time }))
+      .sort((a, b) => b.n - a.n);
+
+    view.innerHTML = `${backButton()}
+      <div class="card">
+        <div class="profile">
+          ${p.avatarfull ? `<img class="avatar" src="${esc(p.avatarfull)}" alt="">` : ''}
+          <div class="grow">
+            <div class="name">${esc(p.personaname)} ${isMe ? '<span class="tag">Moi</span>' : ''}</div>
+            <div class="rank">${r.img ? `<img src="${esc(r.img)}" alt="">` : ''}<span>${esc(r.name)}</span></div>
+            <div class="muted small">ID ${id} · ${career.n} matchs depuis le ${dateFr(first.start_time)}</div>
+          </div>
+        </div>
+        <h3 style="margin-top:10px">Carrière</h3>
+        <div class="stats-grid">
+          <div class="stat"><div class="v">${career.n}</div><div class="l">Matchs</div></div>
+          <div class="stat"><div class="v ${career.wr >= 0.5 ? 'w' : 'l'}">${pct(career.wr)}</div><div class="l">${career.w}V ${career.n - career.w}D</div></div>
+          <div class="stat"><div class="v">${kda(career.k, career.d, career.a)}</div><div class="l">KDA</div></div>
+          <div class="stat"><div class="v">${Math.round(career.time / 3600)} h</div><div class="l">Temps de jeu</div></div>
+        </div>
+        <div class="form-line small">
+          <span class="muted">Forme (${form.n} derniers) :</span>
+          <b class="${form.wr >= 0.5 ? 'w' : 'l'}">${pct(form.wr)}</b> · KDA ${kda(form.k, form.d, form.a)} · ${souls(form.souls)} âmes
+          <div class="dots">${matches.slice(0, recentN).map((m) => `<i class="${isWin(m) ? 'w' : 'l'}"></i>`).join('')}</div>
+        </div>
+        <div class="row" style="margin:10px 0 0">
+          ${isMe ? '' : '<button class="btn" id="setMeBtn">Définir comme mon compte</button>'}
+          <button class="btn" id="syncBtn" title="Redemande l'historique complet à Steam (1 fois par heure max)">↻ Synchroniser l'historique</button>
+        </div>
+      </div>
+
+      <div class="card"><h3>Héros joués (${heroRows.length}) <span class="muted small">— clique pour filtrer</span></h3>
+        <div id="heroRows"></div>
+        ${heroRows.length > 6 ? '<button class="back" id="moreHeroes">Voir tous les héros ▾</button>' : ''}
+      </div>
+
+      <div class="card">
+        <h3>Historique complet</h3>
+        <div class="row">
+          <select id="fHero"><option value="">Tous les héros</option>
+            ${heroRows.map((h) => `<option value="${h.hid}">${esc(hero(h.hid).name)} (${h.n})</option>`).join('')}</select>
+          <select id="fResult"><option value="">Tous</option><option value="w">Victoires</option><option value="l">Défaites</option></select>
+          <select id="fMode"><option value="">Tous modes</option><option value="ranked">Classé</option><option value="unranked">Non classé</option></select>
+        </div>
+        <div id="fSummary" class="muted small" style="margin-bottom:6px"></div>
+        <div id="matchList"></div>
+        <div class="row" id="moreRow" style="margin:8px 0 0">
+          <button class="btn" id="moreBtn">Afficher 50 de plus</button>
+          <button class="btn" id="allBtn">Tout afficher</button>
+        </div>
+      </div>`;
+
+    // --- Liste des héros ---
+    let showAllHeroes = false;
+    const drawHeroes = () => {
+      view.querySelector('#heroRows').innerHTML = (showAllHeroes ? heroRows : heroRows.slice(0, 6)).map((h) => `
+        <div class="line clickable" data-hero="${h.hid}">
+          <img class="hero-ico" src="${esc(heroIcon(h.hid))}" alt="">
+          <div class="grow">${esc(hero(h.hid).name)}<div class="muted small">${h.n} matchs · ${Math.round(h.time / 3600)} h · dernier ${ago(h.last)}</div></div>
+          <div class="num ${h.wr >= 0.5 ? 'w' : 'l'}">${pct(h.wr)}</div>
+          <div class="num">${kda(h.k, h.d, h.a)}</div>
+        </div>`).join('');
+      view.querySelectorAll('[data-hero]').forEach((el) => el.addEventListener('click', () => {
+        view.querySelector('#fHero').value = el.dataset.hero;
+        shown = PAGE; drawMatches();
+        view.querySelector('#matchList').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }));
+    };
+    view.querySelector('#moreHeroes')?.addEventListener('click', (e) => {
+      showAllHeroes = !showAllHeroes;
+      e.target.textContent = showAllHeroes ? 'Réduire ▴' : 'Voir tous les héros ▾';
+      drawHeroes();
+    });
+    drawHeroes();
+
+    // --- Historique filtrable, regroupé par mois, chargé par pages ---
+    const PAGE = 30;
+    let shown = PAGE;
+    const isRanked = (m) => m.match_mode === 4; // 1 = non classé, 4 = classé
+    const drawMatches = () => {
+      const fh = Number(view.querySelector('#fHero').value) || null;
+      const fr = view.querySelector('#fResult').value;
+      const fm = view.querySelector('#fMode').value;
+      const list = matches.filter((m) =>
+        (!fh || m.hero_id === fh) &&
+        (!fr || (fr === 'w') === isWin(m)) &&
+        (!fm || (fm === 'ranked') === isRanked(m)));
+      const a = agg(list);
+      view.querySelector('#fSummary').textContent = list.length
+        ? `${list.length} matchs · ${pct(a.wr)} de victoires · KDA ${kda(a.k, a.d, a.a)}`
+        : 'Aucun match pour ces filtres.';
+
+      // Totaux par mois (sur toute la liste filtrée, pas seulement la page affichée)
+      const monthKey = (t) => { const d = new Date(t * 1000); return `${d.getFullYear()}-${d.getMonth()}`; };
+      const months = new Map();
+      for (const m of list) {
+        const k = monthKey(m.start_time);
+        const mo = months.get(k) || { n: 0, w: 0 };
+        mo.n++; mo.w += isWin(m) ? 1 : 0; months.set(k, mo);
+      }
+
+      let html = '', cur = null;
+      for (const m of list.slice(0, shown)) {
+        const k = monthKey(m.start_time);
+        if (k !== cur) {
+          cur = k;
+          const mo = months.get(k);
+          html += `<div class="month-head"><span>${monthFr(m.start_time)}</span>
+            <span class="muted">${mo.n} matchs · <span class="${mo.w / mo.n >= 0.5 ? 'w' : 'l'}">${pct(mo.w / mo.n)}</span></span></div>`;
+        }
+        html += `<div class="line clickable ${isWin(m) ? 'win' : 'loss'}" data-match="${m.match_id}">
+          <img class="hero-ico" src="${esc(heroIcon(m.hero_id))}" alt="">
+          <div class="grow">${esc(hero(m.hero_id).name)}
+            <div class="muted small">${dateFr(m.start_time)} · ${dur(m.match_duration_s)}${isRanked(m) ? ' · classé' : ''}${m.ranked_delta ? ` · ${m.ranked_delta > 0 ? '+' : ''}${m.ranked_delta}` : ''}</div></div>
+          <div class="num">${m.player_kills}/${m.player_deaths}/${m.player_assists}</div>
+          <div class="num muted">${souls(m.net_worth)}</div>
+        </div>`;
+      }
+      const ml = view.querySelector('#matchList');
+      ml.innerHTML = html;
+      ml.querySelectorAll('[data-match]').forEach((el) =>
+        el.addEventListener('click', () => navigate(() => renderMatch(Number(el.dataset.match), id))));
+      view.querySelector('#moreRow').style.display = list.length > shown ? '' : 'none';
+      view.querySelector('#moreBtn').textContent = `Afficher ${Math.min(50, list.length - shown)} de plus`;
+      view.querySelector('#allBtn').textContent = `Tout afficher (${list.length})`;
+    };
+    ['#fHero', '#fResult', '#fMode'].forEach((s) =>
+      view.querySelector(s).addEventListener('change', () => { shown = PAGE; drawMatches(); }));
+    view.querySelector('#moreBtn').addEventListener('click', () => { shown += 50; drawMatches(); });
+    view.querySelector('#allBtn').addEventListener('click', () => { shown = Infinity; drawMatches(); });
+    drawMatches();
+
+    bindBack(view);
+    view.querySelector('#setMeBtn')?.addEventListener('click', async () => {
+      await saveSetting({ myAccountId: id, myAccountName: p.personaname });
+      renderPlayer(id);
+    });
+    view.querySelector('#syncBtn').addEventListener('click', async (e) => {
+      e.target.disabled = true;
+      e.target.textContent = 'Synchronisation…';
+      try {
+        await dl.clearCache();
+        await dl.get(`/v1/players/${id}/match-history?force_refetch=true`);
+        renderPlayer(id);
+      } catch {
+        e.target.textContent = 'Synchro impossible pour l\'instant (1 fois par heure max)';
+      }
+    });
+  } catch (err) { fail(view, err); }
+}
+
+const dateFr = (t) => new Date(t * 1000).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' });
+const monthFr = (t) => {
+  const s = new Date(t * 1000).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+  return s.charAt(0).toUpperCase() + s.slice(1);
+};
+
+// Détail d'un match terminé : les 12 joueurs, leurs stats et leurs items
+async function renderMatch(matchId, focusId) {
+  const view = $('#playerView');
+  loading(view, 'Chargement du match…');
+  try {
+    const md = await dl.get(`/v1/matches/${matchId}/metadata`);
+    const mi = md.match_info || md;
+    const players = mi.players || [];
+    const { names, ranks } = await playersInfo(players.map((p) => p.account_id));
+    const focus = players.find((p) => p.account_id === focusId);
+    const won = focus ? focus.team === mi.winning_team : null;
+
+    const teamBlock = (team) => {
+      const list = players.filter((p) => p.team === team).sort((a, b) => b.net_worth - a.net_worth);
+      const teamSouls = sum(list, (p) => p.net_worth);
+      const avgBadge = mi[`average_badge_team${team}`];
+      return `<div class="card team-${team}">
+        <div class="team-head"><span class="t">${team === 0 ? 'Ambre' : 'Saphir'} ${mi.winning_team === team ? '🏆' : ''}</span>
+          <span class="muted small">${souls(teamSouls)} âmes${avgBadge ? ' · moy. ' + esc(rankInfo(avgBadge).name) : ''}</span></div>
+        ${list.map((p) => {
+          const prof = names.get(p.account_id);
+          const r = rankInfo(ranks.get(p.account_id));
+          const items = (p.items || [])
+            .filter((it) => assets.items.has(it.item_id) && !it.sold_time_s)
+            .map((it) => itemTile(it.item_id)).join('');
+          return `<div class="pl ${p.account_id === focusId ? 'me' : ''}">
+            <div class="top">
+              <img class="hero-ico" src="${esc(heroIcon(p.hero_id))}" alt="" title="${esc(hero(p.hero_id).name)}">
+              <div class="grow">
+                <span class="link" data-player="${p.account_id}">${esc(prof?.personaname || 'Joueur ' + p.account_id)}</span>
+                <div class="muted small">${esc(hero(p.hero_id).name)} · niv. ${p.level ?? '?'} · ${p.last_hits ?? 0} LH</div>
+              </div>
+              ${r.img ? `<img class="rank-ico" src="${esc(r.img)}" title="${esc(r.name)}" alt="">` : ''}
+              <div class="num">${p.kills}/${p.deaths}/${p.assists}</div>
+              <div class="num muted">${souls(p.net_worth)}</div>
+            </div>
+            <div class="items">${items}</div>
+          </div>`;
+        }).join('')}
+      </div>`;
+    };
+
+    view.innerHTML = `${backButton()}
+      ${won === null ? '' : `<div class="result-banner ${won ? 'w' : 'l'}">${won ? 'Victoire' : 'Défaite'}</div>`}
+      <div class="muted small" style="margin-bottom:8px">Match ${matchId} · ${dur(mi.duration_s || 0)} · ${mi.start_time ? ago(mi.start_time) : ''}</div>
+      ${focus ? '<div class="row"><button class="btn" id="adviceBtn">🛠 Build conseillé contre cette équipe</button></div>' : ''}
+      ${teamBlock(0)}${teamBlock(1)}`;
+    bindBack(view);
+    bindPlayerLinks(view);
+    view.querySelector('#adviceBtn')?.addEventListener('click', () =>
+      openAdvisor(focus.hero_id, players.filter((p) => p.team !== focus.team).map((p) => p.hero_id)));
+  } catch (err) {
+    view.innerHTML = backButton() + `<div class="msg err">Détail du match indisponible : ${esc(err.message)}</div>`;
+    bindBack(view);
+  }
+}
+
+// =====================================================================
+// 2) PARTIE EN DIRECT
+// =====================================================================
+let liveTimer = null;
+let liveAdviceCache = { key: null, html: '' };
+let liveAccount = null;
+
+tabHandlers.live = () => {
+  const me = myId();
+  if (!$('#liveInput').value && me) $('#liveInput').value = me;
+  if (!liveAccount && me) { liveAccount = me; loadLive(); }
+};
+
+$('#liveForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const id = parseAccountId($('#liveInput').value);
+  if (id === null) return fail($('#liveView'), 'SteamID invalide (le pseudo ne marche pas ici, utilise l\'ID ou le lien de profil).');
+  liveAccount = id;
+  loadLive();
+});
+
+function scheduleLive() {
+  clearTimeout(liveTimer);
+  const s = Number(S.liveRefresh);
+  if (s > 0 && liveAccount) liveTimer = setTimeout(() => {
+    if ($('#tab-live').classList.contains('active')) loadLive(true); else scheduleLive();
+  }, s * 1000);
+}
+
+async function loadLive(silent = false) {
+  const view = $('#liveView');
+  if (!silent) loading(view, 'Recherche de la partie en cours…');
+  try {
+    const active = await dl.get(`/v1/matches/active?account_id=${liveAccount}`);
+    const match = active[0];
+    if (!match) {
+      view.innerHTML = `<div class="card">
+        <div class="msg">${game.running && liveAccount === myId()
+          ? '🎮 Deadlock est lancé, mais ta partie n\'est pas visible dans l\'API pour l\'instant.'
+          : 'Aucune partie en cours trouvée.'}</div>
+        <div class="muted small">L'API ne voit que les ~200 parties les plus suivies (onglet « Regarder » du jeu), donc souvent celles de haut niveau. Ta partie peut ne pas y figurer.</div>
+        <div class="row" style="margin:10px 0 0"><button class="btn" id="lastMatchBtn">Voir ma dernière partie</button></div>
+      </div>`;
+      view.querySelector('#lastMatchBtn').addEventListener('click', showLastMatch);
+      return scheduleLive();
+    }
+
+    const players = match.players || [];
+    const ids = players.map((p) => p.account_id);
+    const [{ names, ranks }, heroStats] = await Promise.all([
+      playersInfo(ids),
+      dl.get(`/v1/players/hero-stats?account_ids=${ids.join(',')}`).catch(() => []),
+    ]);
+
+    // Stats globales + sur le héros joué, par joueur
+    const statsOf = (p) => {
+      const all = heroStats.filter((h) => h.account_id === p.account_id);
+      const onHero = all.find((h) => h.hero_id === p.hero_id);
+      const total = sum(all, (h) => h.matches_played), wins = sum(all, (h) => h.wins);
+      return { total, wr: total ? wins / total : null, onHero };
+    };
+
+    const teamBlock = (team) => {
+      const list = players.filter((p) => p.team === team);
+      return `<div class="card team-${team}">
+        <div class="team-head"><span class="t">${team === 0 ? 'Ambre' : 'Saphir'}</span>
+          <span class="muted small">${souls(match[`net_worth_team_${team}`] || 0)} âmes</span></div>
+        ${list.map((p) => {
+          const prof = names.get(p.account_id);
+          const r = rankInfo(ranks.get(p.account_id));
+          const st = statsOf(p);
+          const h = st.onHero;
+          const heroLine = h
+            ? `${h.matches_played} matchs sur ${esc(hero(p.hero_id).name)} · <span class="${h.wins / h.matches_played >= 0.5 ? 'w' : 'l'}">${pct(h.wins / h.matches_played)}</span> · KDA ${kda(h.kills, h.deaths, h.assists)}`
+            : `Premier match sur ${esc(hero(p.hero_id).name)} ?`;
+          return `<div class="pl ${p.account_id === liveAccount ? 'me' : ''}">
+            <div class="top">
+              <img class="hero-ico" src="${esc(heroIcon(p.hero_id))}" alt="">
+              <div class="grow">
+                <span class="link" data-player="${p.account_id}">${esc(prof?.personaname || 'Joueur ' + p.account_id)}</span>
+                <div class="muted small">${heroLine}</div>
+              </div>
+              ${r.img ? `<img class="rank-ico" src="${esc(r.img)}" title="${esc(r.name)}" alt="">` : ''}
+              <div class="num ${st.wr === null ? 'muted' : st.wr >= 0.5 ? 'w' : 'l'}" title="Winrate global (${st.total} matchs)">${st.wr === null ? '—' : pct(st.wr)}</div>
+            </div>
+          </div>`;
+        }).join('')}
+      </div>`;
+    };
+
+    view.innerHTML = `
+      <div class="muted small" style="margin-bottom:8px">
+        ${esc(match.match_mode_parsed || '')} · ${esc(match.region_mode_parsed || '')} · ${match.duration_s ? dur(match.duration_s) : 'en cours'}
+        · mis à jour ${new Date().toLocaleTimeString('fr-FR')}
+      </div>
+      ${teamBlock(0)}${teamBlock(1)}
+      <div class="muted small">Colonne de droite : winrate global du joueur. Clique sur un pseudo pour ouvrir son profil.</div>`;
+    bindPlayerLinks(view);
+
+    // Build conseillé de la partie, en haut de l'onglet (même carte que la lecture d'écran)
+    const me = players.find((p) => p.account_id === liveAccount);
+    if (me) {
+      const foes = players.filter((p) => p.team !== me.team).map((p) => p.hero_id);
+      const key = `${match.match_id}:${me.hero_id}`;
+      if (liveAdviceCache.key !== key) {
+        liveAdviceCache.key = key;
+        $('#heroSelect').value = me.hero_id;
+        enemies.clear();
+        foes.forEach((e) => enemies.add(e));
+        drawPicker();
+        $('#autoTag').textContent = `✔ Détecté automatiquement (match ${match.match_id})`;
+      }
+      showMatchAdvice(me.hero_id, foes, `Trouvée via l'API · match ${match.match_id}`);
+    }
+  } catch (err) { if (!silent) fail(view, err); }
+  scheduleLive();
+}
+
+async function showLastMatch() {
+  try {
+    const hist = await dl.get(`/v1/players/${liveAccount}/match-history`);
+    const last = [...hist].sort((a, b) => b.start_time - a.start_time)[0];
+    if (!last) return fail($('#liveView'), 'Aucun match trouvé.');
+    openTab('player');
+    navStack.length = 0;
+    navigate(() => renderPlayer(liveAccount));
+    navigate(() => renderMatch(last.match_id, liveAccount));
+  } catch (err) { fail($('#liveView'), err); }
+}
+
+// =====================================================================
+// 3) TIER LIST DES HÉROS
+// =====================================================================
+function rankOptions(firstLabel) {
+  return `<option value="">${firstLabel}</option>` +
+    [...assets.ranks.values()].filter((r) => r.tier > 0)
+      .map((r) => `<option value="${r.tier}">${esc(r.name)} et +</option>`).join('');
+}
+
+async function loadHeroStats() {
+  const view = $('#heroesView');
+  loading(view);
+  const tier = $('#rankFilter').value;
+  const days = Number($('#periodFilter').value);
+  let q = `/v1/analytics/hero-stats?min_unix_timestamp=${sinceDays(days)}`;
+  if (tier) q += `&min_average_badge=${Number(tier) * 10 + 1}`;
+  try {
+    const data = (await dl.get(q)).filter((h) => assets.heroes.has(h.hero_id) && h.matches > 0);
+    const games = sum(data, (h) => h.matches) / 12;
+    const rows = data.map((h) => ({
+      id: h.hero_id,
+      wr: h.wins / h.matches,
+      pr: h.matches / games,
+      kda: (h.total_kills + h.total_assists) / Math.max(1, h.total_deaths),
+    }));
+    const sortKey = { winrate: 'wr', pickrate: 'pr', kda: 'kda' }[$('#sortFilter').value];
+    rows.sort((a, b) => b[sortKey] - a[sortKey]);
+
+    const tierOf = (r) => {
+      const s = (r.wr - 0.5) * 100 + Math.log2(Math.max(r.pr, 0.01) / 0.15) * 0.8;
+      return s > 2 ? 'S' : s > 0.5 ? 'A' : s > -1 ? 'B' : s > -2.5 ? 'C' : 'D';
+    };
+
+    view.innerHTML = `<div class="card">
+      <div class="line muted small"><div class="tier"></div><div style="width:34px"></div>
+        <div class="grow">${Math.round(games).toLocaleString('fr-FR')} parties</div>
+        <div class="num">Win</div><div class="num">Pick</div><div class="num">KDA</div></div>
+      ${rows.map((r) => {
+        const t = tierOf(r);
+        return `<div class="line clickable" data-id="${r.id}">
+          <div class="tier tier-${t}">${t}</div>
+          <img class="hero-ico" src="${esc(heroIcon(r.id))}" alt="">
+          <div class="grow">${esc(hero(r.id).name)}</div>
+          <div class="num ${r.wr >= 0.5 ? 'w' : 'l'}">${pct(r.wr)}</div>
+          <div class="num">${pct(r.pr)}</div>
+          <div class="num">${r.kda.toFixed(2)}</div>
+        </div>`;
+      }).join('')}</div>
+      <div class="muted small">Clique sur un héros pour voir ses builds.</div>`;
+    view.querySelectorAll('.line.clickable').forEach((l) =>
+      l.addEventListener('click', () => {
+        $('#heroSelect').value = l.dataset.id;
+        openTab('builds');
+        loadBuilds();
+      }));
+  } catch (err) { fail(view, err); }
+}
+['#rankFilter', '#periodFilter', '#sortFilter'].forEach((s) => $(s).addEventListener('change', loadHeroStats));
+
+// =====================================================================
+// 4) BUILDS & ITEMS PAR HÉROS
+// =====================================================================
+function fillHeroSelect() {
+  const cur = $('#heroSelect').value;
+  $('#heroSelect').innerHTML = [...assets.heroes.values()]
+    .map((h) => `<option value="${h.id}">${esc(h.name)}</option>`).join('');
+  if (cur) $('#heroSelect').value = cur;
+}
+
+async function loadBuilds() {
+  const view = $('#buildsView');
+  const hid = Number($('#heroSelect').value);
+  if (!hid) return;
+  loading(view);
+  const langQ = S.buildLanguage ? `&build_language=${encodeURIComponent(S.buildLanguage)}` : '';
+  try {
+    const [itemStats, builds] = await Promise.all([
+      dl.get(`/v1/analytics/item-stats?hero_ids=${hid}&min_unix_timestamp=${sinceDays(14)}&min_matches=200`).catch(() => []),
+      dl.get(`/v1/builds?hero_id=${hid}&sort_by=weekly_favorites&only_latest=true&limit=5${langQ}`).catch(() => []),
+    ]);
+
+    const its = itemStats.filter((s) => assets.items.has(s.item_id) && s.matches > 0)
+      .map((s) => ({ ...s, wr: s.wins / s.matches }));
+    const popular = [...its].sort((a, b) => b.matches - a.matches).slice(0, 12);
+    const best = [...its].filter((s) => s.matches >= 1000).sort((a, b) => b.wr - a.wr).slice(0, 8);
+
+    const itemLine = (s) => {
+      const it = assets.items.get(s.item_id);
+      const buy = s.avg_buy_time_s ? ` · acheté ~${Math.round(s.avg_buy_time_s / 60)} min` : '';
+      return `<div class="item-row">${itemTile(s.item_id)}
+        <div class="grow">${esc(it.name)}<div class="muted small">${s.matches.toLocaleString('fr-FR')} matchs${buy}</div></div>
+        <div class="num ${s.wr >= 0.5 ? 'w' : 'l'}">${pct(s.wr)}</div></div>`;
+    };
+
+    view.innerHTML = `
+      <div class="card"><h3>Items les plus achetés (14 j)</h3>
+        <div class="items">${popular.map((s) => itemTile(s.item_id, ` — ${pct(s.wr)} win`)).join('') || '<span class="muted">Pas de données</span>'}</div>
+      </div>
+      <div class="card"><h3>Meilleurs items (winrate)</h3>
+        ${best.map(itemLine).join('') || '<span class="muted">Pas assez de données</span>'}
+      </div>
+      <h3>Builds populaires de la semaine${S.buildLanguage ? ` (${esc(S.buildLanguage)})` : ''}</h3>
+      ${builds.map((b) => {
+        const hb = b.hero_build;
+        const cats = (hb.details?.mod_categories || []).filter((c) => c.mods?.length);
+        return `<div class="card">
+          <div class="build-head"><span class="bname">${esc(hb.name)}</span>
+            <span class="muted small">★ ${b.num_weekly_favorites} cette sem. · ${b.num_favorites} total</span></div>
+          ${cats.map((c) => `<div class="cat-name">${esc(c.name)}</div>
+            <div class="items">${c.mods.map((m) => itemTile(m.ability_id)).join('')}</div>`).join('')}
+          <div class="muted small" style="margin-top:6px">Build ID ${hb.hero_build_id} (recherchable en jeu)</div>
+        </div>`;
+      }).join('') || '<div class="msg">Aucun build trouvé dans cette langue.</div>'}`;
+  } catch (err) { fail(view, err); }
+}
+$('#heroSelect').addEventListener('change', () => { drawPicker(); $('#adviceView').innerHTML = ''; loadBuilds(); });
+
+// =====================================================================
+// 4b) CONSEILLER DE BUILD selon les héros de la partie
+// =====================================================================
+// Principe : pour ton héros, on compare le winrate de chaque item
+//   - en général (tous les matchs du héros, 14 jours)
+//   - dans les matchs contre chacun des héros adverses
+// Un item qui gagne plus souvent contre cette équipe qu'en moyenne est conseillé.
+const enemies = new Set();
+
+function drawPicker() {
+  const mine = Number($('#heroSelect').value);
+  enemies.delete(mine);
+  $('#enemyPicker').innerHTML = [...assets.heroes.values()].map((h) =>
+    `<img src="${esc(heroIcon(h.id))}" data-h="${h.id}" title="${esc(h.name)}"
+      class="${h.id === mine ? 'mine' : enemies.has(h.id) ? 'on' : ''}" alt="">`).join('');
+  $('#enemyPicker').querySelectorAll('img').forEach((img) => img.addEventListener('click', () => {
+    const id = Number(img.dataset.h);
+    if (id === mine) return;
+    if (enemies.has(id)) enemies.delete(id);
+    else if (enemies.size < 6) enemies.add(id);
+    drawPicker();
+  }));
+  $('#adviseBtn').textContent = enemies.size
+    ? `Conseiller un build contre ${enemies.size} héros` : 'Conseiller un build (sans adversaires)';
+}
+$('#adviseBtn').addEventListener('click', () =>
+  renderAdvice($('#adviceView'), Number($('#heroSelect').value), [...enemies]));
+$('#clearEnemiesBtn').addEventListener('click', () => {
+  enemies.clear(); drawPicker(); $('#adviceView').innerHTML = ''; $('#autoTag').textContent = '';
+});
+
+// Ouvre l'onglet Builds pré-rempli (depuis Live ou un récap de match)
+function openAdvisor(myHero, enemyIds) {
+  $('#heroSelect').value = myHero;
+  enemies.clear();
+  enemyIds.slice(0, 6).forEach((e) => enemies.add(e));
+  openTab('builds');
+  drawPicker();
+  loadBuilds();
+  renderAdvice($('#adviceView'), myHero, [...enemies]);
+}
+
+async function computeAdvice(myHero, enemyIds) {
+  const since = sinceDays(14);
+  const base = await dl.get(`/v1/analytics/item-stats?hero_ids=${myHero}&min_unix_timestamp=${since}&min_matches=100`);
+  const vs = await Promise.all(enemyIds.map((e) =>
+    dl.get(`/v1/analytics/item-stats?hero_ids=${myHero}&enemy_hero_ids=${e}&min_unix_timestamp=${since}&min_matches=40`)
+      .then((list) => ({ e, map: new Map(list.map((s) => [s.item_id, s])) }))
+      .catch(() => ({ e, map: new Map() }))));
+
+  const total = Math.max(1, ...base.map((s) => s.matches));
+
+  // Décalage commun contre chaque adversaire (ton héros gagne peut-être plus ou moins
+  // souvent contre lui, quels que soient les items) : on le retire pour ne garder que
+  // l'effet propre à chaque item.
+  const baseMap = new Map(base.map((s) => [s.item_id, s]));
+  for (const v of vs) {
+    let num = 0, den = 0;
+    for (const [itemId, x] of v.map) {
+      const b = baseMap.get(itemId);
+      if (!b || x.matches < 40) continue;
+      num += (x.wins / x.matches - b.wins / b.matches) * x.matches;
+      den += x.matches;
+    }
+    v.shift = den ? num / den : 0;
+  }
+
+  const rows = base
+    .filter((s) => assets.items.get(s.item_id)?.item_tier)
+    .map((s) => {
+      const item = assets.items.get(s.item_id);
+      const wr = s.wins / s.matches;
+      // Écart de winrate contre chaque adversaire, pondéré par le nombre de matchs
+      let wsum = 0, dsum = 0;
+      const per = [];
+      for (const { e, map, shift } of vs) {
+        const x = map.get(s.item_id);
+        if (!x || x.matches < 40) continue;
+        const d = x.wins / x.matches - wr - shift, w = Math.sqrt(x.matches);
+        wsum += w; dsum += d * w;
+        per.push({ e, d });
+      }
+      return { id: s.item_id, item, tier: item.item_tier, wr, pick: s.matches / total, n: s.matches,
+        delta: wsum ? dsum / wsum : 0, per: per.sort((a, b) => b.d - a.d) };
+    });
+
+  // Winrate moyen par palier (les petits items sont souvent revendus → winrate plus bas)
+  const tierWr = new Map();
+  for (const t of [1, 2, 3, 4]) {
+    const r = rows.filter((x) => x.tier === t);
+    tierWr.set(t, r.length ? sum(r, (x) => x.wr * x.n) / sum(r, (x) => x.n) : 0.5);
+  }
+  for (const r of rows) {
+    r.score = (r.wr - tierWr.get(r.tier)) + 3 * r.delta + 0.01 * Math.log2(Math.max(r.pick, 0.01) / 0.05);
+  }
+
+  const pickTop = (tiers, n) => rows.filter((r) => tiers.includes(r.tier) && r.pick >= 0.04)
+    .sort((a, b) => b.score - a.score).slice(0, n);
+  const phases = [
+    { name: 'Début de partie (800 – 1 600 âmes)', items: pickTop([1, 2], 4) },
+    { name: 'Milieu de partie (3 200 âmes)', items: pickTop([3], 4) },
+    { name: 'Fin de partie (6 400 âmes)', items: pickTop([4], 4) },
+  ];
+  const counters = enemyIds.length
+    ? rows.filter((r) => r.delta > 0.01 && r.n >= 300).sort((a, b) => b.delta - a.delta).slice(0, 5)
+    : [];
+  return { phases, counters, total };
+}
+
+async function renderAdvice(el, myHero, enemyIds) {
+  if (!myHero) return fail(el, 'Choisis d\'abord ton héros.');
+  loading(el, `Analyse des items de ${esc(hero(myHero).name)}${enemyIds.length ? ' contre ' + enemyIds.length + ' héros' : ''}…`);
+  try {
+    const { phases, counters, total } = await computeAdvice(myHero, enemyIds);
+    const signed = (d) => `${d >= 0 ? '+' : ''}${(d * 100).toFixed(1)}%`;
+    el.innerHTML = `<div class="card">
+      <div class="build-head">
+        <span class="bname">Build conseillé : ${esc(hero(myHero).name)}</span>
+        <span class="muted small">${total.toLocaleString('fr-FR')} matchs analysés</span>
+      </div>
+      ${enemyIds.length ? `<div class="picker" style="margin:6px 0 0">${enemyIds.map((e) =>
+        `<img class="on" src="${esc(heroIcon(e))}" title="${esc(hero(e).name)}" alt="">`).join('')}</div>` : ''}
+      ${phases.map((ph) => `<div class="phase"><div class="phase-name">${ph.name}</div>
+        <div class="items">${ph.items.map((r) => `<div class="adv-item">
+          ${itemTile(r.id, ` — ${pct(r.wr)} win${enemyIds.length ? `, ${signed(r.delta)} contre cette équipe` : ''}`)}
+          ${enemyIds.length && Math.abs(r.delta) >= 0.005
+            ? `<span class="delta ${r.delta >= 0 ? 'w' : 'l'}" title="Écart contre cette équipe">${signed(r.delta)}</span>`
+            : `<span class="delta muted" title="Winrate général">${pct(r.wr)}</span>`}
+        </div>`).join('') || '<span class="muted small">Pas assez de données</span>'}</div></div>`).join('')}
+      ${counters.length ? `<div class="phase"><div class="phase-name">Items qui contrent le mieux cette équipe</div>
+        ${counters.map((r) => `<div class="item-row counter-row">${itemTile(r.id)}
+          <div class="grow">${esc(r.item.name)}
+            <div class="why">${r.per.slice(0, 3).filter((p) => p.d > 0).map((p) => `${esc(hero(p.e).name)} ${signed(p.d)}`).join(' · ')}</div></div>
+          <div class="num w">${signed(r.delta)}</div></div>`).join('')}</div>` : ''}
+      <div class="muted small" style="margin-top:8px">Statistiques des 14 derniers jours, tous rangs. Les % indiquent l'écart de winrate de l'item contre ces adversaires par rapport à d'habitude.</div>
+    </div>`;
+  } catch (err) { fail(el, err); }
+}
+
+// =====================================================================
+// 5) PARAMÈTRES
+// =====================================================================
+async function saveSetting(patch) {
+  const res = await dl.setSettings(patch);
+  S = res.settings;
+  updateFooter();
+  return res;
+}
+function flash(msg, ok = true) {
+  const el = $('#settingsMsg');
+  el.className = 'small ' + (ok ? 'ok' : 'err');
+  el.textContent = msg;
+  clearTimeout(flash.t);
+  flash.t = setTimeout(() => (el.textContent = ''), 3500);
+}
+const hotkeyLabel = (a) => String(a || '').replace('CommandOrControl', 'Ctrl');
+function updateFooter() {
+  $('#footer').textContent = `Données : deadlock-api.com · ${hotkeyLabel(S.hotkey)} pour afficher/masquer`;
+}
+
+function fillSettingsForm() {
+  $('#setAccount').value = S.myAccountId ?? '';
+  $('#setAccountInfo').textContent = S.myAccountId ? `Compte actuel : ${S.myAccountName || S.myAccountId}` : 'Aucun compte défini';
+  $('#setHotkey').value = hotkeyLabel(S.hotkey);
+  $('#setOpacity').value = S.opacity;
+  $('#opacityVal').textContent = Math.round(S.opacity * 100) + '%';
+  $('#opacity').value = S.opacity;
+  $('#setOnTop').checked = !!S.alwaysOnTop;
+  $('#setLang').value = S.assetLanguage;
+  $('#setBuildLang').value = S.buildLanguage;
+  $('#setPeriod').value = String(S.defaultPeriod);
+  $('#setRank').value = S.defaultRank;
+  $('#setMatchCount').value = String(S.matchCount);
+  $('#setLiveRefresh').value = String(S.liveRefresh);
+  $('#setAutoAccount').checked = !!S.autoAccount;
+  $('#setAutoShow').checked = !!S.autoShowOnGame;
+  $('#setAutoRecap').checked = !!S.autoRecap;
+  $('#setTaskbar').checked = !!S.showInTaskbar;
+  $('#setCloseToTray').checked = !!S.closeToTray;
+  $('#setStartHidden').checked = !!S.startHidden;
+  $('#setAnimations').checked = !!S.animations;
+  $('#setScreenRead').checked = !!S.screenRead;
+  updateVisionStatus();
+  updateGameBadge();
+  $('#setHideMode').value = S.hideMode;
+  $('#setGhostOpacity').value = S.ghostOpacity;
+  $('#ghostVal').textContent = Math.round(S.ghostOpacity * 100) + '%';
+  $('#setAutoHide').checked = !!S.autoHideOnBlur;
+  updateHideModeInfo();
+}
+
+const HIDE_MODE_INFO = {
+  hide: 'La fenêtre disparaît. Le raccourci la fait réapparaître.',
+  mini: 'Seule la barre du haut reste visible. Clique sur ▢ ou utilise le raccourci pour la déplier.',
+  ghost: 'L\'overlay reste visible mais transparent, et tes clics passent au jeu. Seul le raccourci le réactive.',
+};
+function updateHideModeInfo() {
+  $('#hideModeInfo').textContent = HIDE_MODE_INFO[S.hideMode] || '';
+  $('#ghostField').style.display = S.hideMode === 'ghost' ? '' : 'none';
+}
+tabHandlers.settings = fillSettingsForm;
+
+// Mon compte
+$('#setAccountBtn').addEventListener('click', async () => {
+  const raw = $('#setAccount').value;
+  if (!raw.trim()) {
+    await saveSetting({ myAccountId: null, myAccountName: '' });
+    fillSettingsForm();
+    return flash('Compte retiré');
+  }
+  const id = parseAccountId(raw);
+  if (id === null) return flash('SteamID invalide. Colle ton SteamID64 ou le lien de ton profil Steam.', false);
+  const prof = (await dl.get(`/v1/players/steam?account_ids=${id}`).catch(() => []))[0];
+  await saveSetting({ myAccountId: id, myAccountName: prof?.personaname || '' });
+  liveAccount = null;
+  fillSettingsForm();
+  flash(`Compte enregistré${prof ? ' : ' + prof.personaname : ''}`);
+});
+
+// Raccourci : on enregistre la prochaine combinaison de touches
+const hk = $('#setHotkey');
+hk.addEventListener('focus', () => { hk.classList.add('recording'); hk.value = 'Appuie sur une combinaison…'; });
+hk.addEventListener('blur', () => { hk.classList.remove('recording'); hk.value = hotkeyLabel(S.hotkey); });
+hk.addEventListener('keydown', async (e) => {
+  e.preventDefault();
+  if (e.key === 'Escape') return hk.blur();
+  if (['Control', 'Shift', 'Alt', 'Meta'].includes(e.key)) return;
+  let key = e.key.length === 1 ? e.key.toUpperCase() : e.key;
+  if (e.code.startsWith('Digit')) key = e.code.slice(5);
+  if (e.code.startsWith('Key')) key = e.code.slice(3);
+  const map = { ' ': 'Space', ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right' };
+  key = map[key] || key;
+  const mods = [];
+  if (e.ctrlKey) mods.push('CommandOrControl');
+  if (e.altKey) mods.push('Alt');
+  if (e.shiftKey) mods.push('Shift');
+  if (!mods.length && !/^F\d{1,2}$/.test(key)) {
+    $('#hotkeyInfo').textContent = 'Ajoute Ctrl, Alt ou Shift (ou utilise une touche F1–F12).';
+    return;
+  }
+  const res = await saveSetting({ hotkey: [...mods, key].join('+') });
+  $('#hotkeyInfo').textContent = res.ok ? '' : res.error;
+  if (res.ok) flash(`Raccourci : ${hotkeyLabel(S.hotkey)}`);
+  hk.blur();
+});
+
+$('#setOpacity').addEventListener('input', (e) => {
+  $('#opacityVal').textContent = Math.round(e.target.value * 100) + '%';
+  $('#opacity').value = e.target.value;
+  saveSetting({ opacity: Number(e.target.value) });
+});
+$('#setOnTop').addEventListener('change', (e) => saveSetting({ alwaysOnTop: e.target.checked }));
+$('#setHideMode').addEventListener('change', async (e) => {
+  await saveSetting({ hideMode: e.target.value });
+  updateHideModeInfo();
+  flash('Mode de masquage enregistré');
+});
+$('#setGhostOpacity').addEventListener('input', (e) => {
+  $('#ghostVal').textContent = Math.round(e.target.value * 100) + '%';
+  saveSetting({ ghostOpacity: Number(e.target.value) });
+});
+$('#setAutoHide').addEventListener('change', (e) => saveSetting({ autoHideOnBlur: e.target.checked }));
+
+// Connexion au jeu + zone de notification : simples cases à cocher
+[
+  ['#setAutoAccount', 'autoAccount'], ['#setAutoShow', 'autoShowOnGame'], ['#setAutoRecap', 'autoRecap'],
+  ['#setTaskbar', 'showInTaskbar'], ['#setCloseToTray', 'closeToTray'], ['#setStartHidden', 'startHidden'],
+  ['#setAnimations', 'animations'],
+].forEach(([sel, key]) => $(sel).addEventListener('change', async (e) => {
+  await saveSetting({ [key]: e.target.checked });
+  if (key === 'animations') document.body.classList.toggle('no-anim', !e.target.checked);
+  if (key === 'autoAccount') { liveAccount = null; lastSeenMatch = null; }
+  if (key === 'autoRecap' && e.target.checked) checkRecap();
+  flash('Enregistré');
+}));
+
+$('#setLang').addEventListener('change', async (e) => {
+  await saveSetting({ assetLanguage: e.target.value });
+  await reloadAssets();
+  flash('Langue mise à jour');
+});
+$('#setBuildLang').addEventListener('change', async (e) => {
+  await saveSetting({ buildLanguage: e.target.value });
+  loadBuilds();
+  flash('Langue des builds mise à jour');
+});
+$('#setPeriod').addEventListener('change', async (e) => {
+  await saveSetting({ defaultPeriod: Number(e.target.value) });
+  $('#periodFilter').value = e.target.value; loadHeroStats(); flash('Enregistré');
+});
+$('#setRank').addEventListener('change', async (e) => {
+  await saveSetting({ defaultRank: e.target.value });
+  $('#rankFilter').value = e.target.value; loadHeroStats(); flash('Enregistré');
+});
+$('#setMatchCount').addEventListener('change', async (e) => {
+  await saveSetting({ matchCount: Number(e.target.value) }); flash('Enregistré');
+});
+$('#setLiveRefresh').addEventListener('change', async (e) => {
+  await saveSetting({ liveRefresh: Number(e.target.value) }); scheduleLive(); flash('Enregistré');
+});
+$('#clearCacheBtn').addEventListener('click', async () => { await dl.clearCache(); flash('Cache vidé'); });
+$('#resetBtn').addEventListener('click', async () => {
+  S = await dl.resetSettings();
+  await reloadAssets();
+  fillSettingsForm();
+  updateFooter();
+  flash('Paramètres réinitialisés');
+});
+
+async function reloadAssets() {
+  await loadAssets();
+  $('#rankFilter').innerHTML = rankOptions('Tous les rangs');
+  $('#setRank').innerHTML = rankOptions('Tous les rangs');
+  $('#rankFilter').value = S.defaultRank;
+  $('#setRank').value = S.defaultRank;
+  fillHeroSelect();
+  drawPicker();
+  loadHeroStats();
+  loadBuilds();
+}
+
+// =====================================================================
+// 6) CONNEXION LOCALE AU JEU
+// =====================================================================
+let game = { running: false, account: null };
+
+// Compte utilisé : celui détecté sur ce PC (si activé), sinon celui saisi à la main
+function myId() {
+  if (S.autoAccount && game.account) return game.account;
+  return S.myAccountId ?? null;
+}
+
+function updateGameBadge() {
+  const el = $('#gameBadge');
+  el.className = 'game-badge ' + (game.running ? 'on' : '');
+  el.textContent = game.running ? '● En jeu' : '○ Hors jeu';
+  el.title = game.running ? 'Deadlock détecté sur ce PC' : 'Deadlock n\'est pas lancé';
+  const st = $('#gameStatus');
+  if (st) {
+    st.innerHTML = `
+      <div>${game.running ? '<span class="w">●</span> Deadlock est lancé' : '<span class="muted">○</span> Deadlock n\'est pas lancé'}</div>
+      <div>${game.account ? `<span class="w">●</span> Compte Steam détecté : <b id="detName">${game.account}</b>` : '<span class="muted">○</span> Aucun compte Steam détecté (Steam est-il ouvert ?)'}</div>`;
+    if (game.account) dl.get(`/v1/players/steam?account_ids=${game.account}`)
+      .then((p) => { if (p[0] && $('#detName')) $('#detName').textContent = p[0].personaname; }).catch(() => {});
+  }
+}
+
+// Récap automatique : on surveille l'historique pendant et juste après une partie
+let recapTimer = null, lastSeenMatch = null, recapUntil = 0;
+
+async function latestMatchId() {
+  const me = myId();
+  if (!me) return null;
+  const hist = await dl.get(`/v1/players/${me}/match-history`).catch(() => []);
+  return hist.reduce((best, m) => (!best || m.start_time > best.start_time ? m : best), null);
+}
+
+async function checkRecap() {
+  clearTimeout(recapTimer);
+  if ((!S.autoRecap && !S.screenRead) || !myId()) return;
+  const last = await latestMatchId();
+  if (last) {
+    if (lastSeenMatch === null) lastSeenMatch = last.match_id;
+    else if (last.match_id !== lastSeenMatch) {
+      lastSeenMatch = last.match_id;
+      // Une partie vient de se terminer : la lecture de l'écran se réarme pour la suivante
+      if (S.screenRead) dl.visionRearm('partie terminée');
+      if (!S.autoRecap) return scheduleRecap();
+      dl.show();
+      openTab('player');
+      navStack.length = 0;
+      const me = myId();
+      navigate(() => renderPlayer(me));
+      navigate(() => renderMatch(last.match_id, me));
+    }
+  }
+  scheduleRecap();
+}
+// Pendant le jeu et 15 min après : vérification toutes les minutes
+function scheduleRecap() {
+  clearTimeout(recapTimer);
+  if (game.running || Date.now() < recapUntil) recapTimer = setTimeout(checkRecap, 60e3);
+}
+
+dl.onGameState((g) => {
+  const accountChanged = g.account !== game.account;
+  game = g;
+  updateGameBadge();
+  if (accountChanged && S.autoAccount && g.account) { liveAccount = null; lastSeenMatch = null; }
+});
+// Détection automatique des héros adverses : pendant que Deadlock tourne, on cherche
+// ta partie en arrière-plan toutes les 20 s. Dès qu'elle apparaît, ton héros et les
+// 6 adversaires sont remplis dans le conseiller de build.
+let watchTimer = null, detectedMatch = null;
+
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toast.t);
+  toast.t = setTimeout(() => t.classList.remove('show'), 6000);
+}
+
+function applyDetectedEnemies(myHero, foes, matchId, label) {
+  if (myHero) $('#heroSelect').value = myHero;
+  myHero = Number($('#heroSelect').value);
+  enemies.clear();
+  foes.filter((e) => e !== myHero).slice(0, 6).forEach((e) => enemies.add(e));
+  drawPicker();
+  $('#autoTag').textContent = label || `✔ Détecté automatiquement (match ${matchId})`;
+  loadBuilds();
+  renderAdvice($('#adviceView'), myHero, [...enemies]);
+}
+
+async function watchMatch() {
+  clearTimeout(watchTimer);
+  const me = myId();
+  if (!game.running || !me) return;
+  try {
+    const match = (await dl.get(`/v1/matches/active?account_id=${me}`))[0];
+    const mine = match?.players?.find((p) => p.account_id === me);
+    if (mine && match.match_id !== detectedMatch) {
+      detectedMatch = match.match_id;
+      const foes = match.players.filter((p) => p.team !== mine.team).map((p) => p.hero_id);
+      applyDetectedEnemies(mine.hero_id, foes, match.match_id);
+      showMatchAdvice(mine.hero_id, foes, `Trouvée via l'API · match ${match.match_id}`);
+      toast(`Partie détectée : ${hero(mine.hero_id).name} contre ${foes.map((f) => hero(f).name).join(', ')}`);
+      liveAccount = me;
+      $('#liveInput').value = me;
+      goLive();
+      loadLive(true);
+    }
+  } catch { /* on réessaie au prochain tour */ }
+  watchTimer = setTimeout(watchMatch, 20e3);
+}
+
+// ---------- Lecture de l'écran ----------
+// Ton héros parmi les alliés reconnus : celui que tu as le plus joué
+async function guessMyHero(allies) {
+  if (!allies?.length || !myId()) return null;
+  const hist = await dl.get(`/v1/players/${myId()}/match-history`).catch(() => []);
+  const count = new Map();
+  hist.forEach((m) => count.set(m.hero_id, (count.get(m.hero_id) || 0) + 1));
+  const best = [...allies].sort((a, b) => (count.get(b) || 0) - (count.get(a) || 0))[0];
+  return best && count.get(best) ? best : null; // pas d'historique sur ces héros : on ne devine pas
+}
+
+// ---------- Build conseillé de la partie (en haut de l'onglet Live) ----------
+// Alimenté par la lecture de l'écran ou par l'API, selon ce qui trouve la partie.
+let matchCtx = null; // { myHero, foes, source }
+let matchAdviceKey = null;
+
+function showMatchAdvice(myHero, foes, source) {
+  matchCtx = { myHero: myHero || Number($('#heroSelect').value) || null, foes, source };
+  drawMatchAdvice();
+}
+
+function drawMatchAdvice() {
+  const box = $('#matchAdvice');
+  if (!matchCtx) { box.innerHTML = ''; return; }
+  const { myHero, foes, source } = matchCtx;
+  const heroOptions = [...assets.heroes.values()]
+    .map((h) => `<option value="${h.id}" ${h.id === myHero ? 'selected' : ''}>${esc(h.name)}</option>`).join('');
+  const key = `${myHero}:${foes.join(',')}`;
+  // Déjà affiché pour ces héros : on ne recalcule pas
+  if (key === matchAdviceKey && box.querySelector('.phase')) return;
+  matchAdviceKey = key;
+  box.innerHTML = `<div class="card match-card">
+    <div class="build-head"><span class="bname">🎮 Partie en cours</span><span class="muted small">${esc(source)}</span></div>
+    <div class="row tight" style="margin-top:6px">
+      <select id="matchHero" title="Ton héros">${myHero ? '' : '<option value="">— Choisis ton héros —</option>'}${heroOptions}</select>
+    </div>
+    <div class="muted small">Adversaires :</div>
+    <div class="picker" style="margin:4px 0 0">${foes.map((e) =>
+      `<img class="on" src="${esc(heroIcon(e))}" title="${esc(hero(e).name)}" alt="">`).join('')}</div>
+  </div>
+  <div id="matchAdviceBody">${myHero ? '' : '<div class="msg">Choisis ton héros pour voir le build conseillé.</div>'}</div>`;
+  box.querySelector('#matchHero').addEventListener('change', (e) => {
+    matchCtx.myHero = Number(e.target.value) || null;
+    matchAdviceKey = null;
+    drawMatchAdvice();
+  });
+  if (myHero) renderAdvice(box.querySelector('#matchAdviceBody'), myHero, foes);
+}
+
+function showMatchWaiting(text) {
+  matchCtx = null; matchAdviceKey = null;
+  $('#matchAdvice').innerHTML = `<div class="card"><div class="msg">${esc(text)}</div></div>`;
+}
+
+// Passe sur l'onglet Live (et affiche l'overlay) au lancement / à la détection
+function goLive() {
+  if (!S.autoShowOnGame) return;
+  dl.show();
+  openTab('live');
+}
+
+dl.onVision(async (r) => {
+  if (r.error) { toast('Lecture de l\'écran : ' + r.error); return updateVisionStatus(); }
+  if (r.weak && r.enemy.length < 4) {
+    toast(`Lecture de l'écran : seulement ${r.enemy.length}/6 adversaires reconnus. Recalibre si besoin.`);
+    return updateVisionStatus();
+  }
+  // Une partie déjà trouvée par l'API est plus fiable : on ne l'écrase pas
+  if (detectedMatch) return;
+  const mine = (await guessMyHero(r.ally)) || null;
+  applyDetectedEnemies(mine, r.enemy, null,
+    `✔ Lu à l'écran${mine ? ` (ton héros deviné : ${hero(mine).name})` : ''}`);
+  showMatchAdvice(mine, r.enemy, `Lu à l'écran${mine ? ' · ton héros deviné' : ''} · héros retenus`);
+  goLive();
+  toast(`Adversaires lus à l'écran : ${r.enemy.map((e) => hero(e).name).join(', ')}`);
+  updateVisionStatus();
+});
+
+dl.onRearmed(() => {
+  if (!detectedMatch) showMatchWaiting('Nouvelle partie : lecture des adversaires en cours…');
+  updateVisionStatus();
+});
+
+dl.onCountdown((s) => {
+  $('#calibBtn').textContent = s > 0 ? `Retourne dans le jeu… capture dans ${s} s` : 'Calibrer (capture dans 5 s)';
+  $('#calibBtn').disabled = s > 0;
+});
+
+async function updateVisionStatus() {
+  const st = await dl.visionStatus();
+  const el = $('#visionStatus');
+  if (!st.calibrated) {
+    el.innerHTML = '<span class="l">●</span> Pas encore calibrée : lance une partie, puis clique sur « Calibrer ».';
+  } else {
+    const state = st.locked
+      ? `héros retenus à ${new Date(st.locked.at).toLocaleTimeString('fr-FR')} : plus aucune capture jusqu'à la prochaine partie`
+      : st.scanning ? 'lecture du début de partie en cours…' : 'en attente d\'une partie';
+    el.innerHTML = `<span class="${st.enabled ? 'w' : 'muted'}">●</span> ${st.enabled ? 'Active' : 'Désactivée'} · ${esc(state)}`
+      + (st.locked ? `<div class="picker" style="margin:6px 0 0">${st.locked.enemy.map((e) =>
+        `<img class="on" src="${esc(heroIcon(e))}" title="${esc(hero(e).name)}" alt="">`).join('')}</div>` : '');
+  }
+  $('#scanBtn').disabled = !st.calibrated;
+}
+
+$('#setScreenRead').addEventListener('change', async (e) => {
+  await saveSetting({ screenRead: e.target.checked });
+  updateVisionStatus();
+});
+$('#calibBtn').addEventListener('click', () => dl.calibrate(5));
+$('#scanBtn').addEventListener('click', () => { dl.scanNow(); toast('Relecture de l\'écran en cours…'); });
+dl.onSettingsChanged((s) => { S = s; if ($('#tab-settings').classList.contains('active')) fillSettingsForm(); updateVisionStatus(); });
+
+dl.onGameStarted(() => {
+  // Partie lancée : on passe sur Live et on attend les adversaires (écran ou API)
+  detectedMatch = null;
+  showMatchWaiting(S.screenRead
+    ? 'Partie lancée : lecture des adversaires à l\'écran…'
+    : 'Partie lancée : recherche de ta partie via l\'API…');
+  goLive();
+  if (myId()) {
+    liveAccount = myId();
+    $('#liveInput').value = liveAccount;
+    loadLive(true);
+  }
+  watchMatch();
+  checkRecap();
+});
+dl.onGameStopped(() => {
+  clearTimeout(watchTimer);
+  detectedMatch = null;
+  recapUntil = Date.now() + 15 * 60e3; // le match met quelques minutes à apparaître dans l'API
+  checkRecap();
+});
+dl.onNavTab((t) => openTab(t));
+
+// ---------- Démarrage ----------
+(async function init() {
+  S = await dl.getSettings();
+  document.body.classList.toggle('no-anim', !S.animations);
+  game = await dl.getGame();
+  updateFooter();
+  updateGameBadge();
+  $('#opacity').value = S.opacity;
+  $('#periodFilter').value = String(S.defaultPeriod);
+  loading($('#heroesView'), 'Chargement des données du jeu…');
+  try {
+    await reloadAssets();
+    if (myId()) showPlayer(myId(), true);
+    if (game.running) {
+      // Héros déjà retenus pour la partie en cours (app relancée) : on les réaffiche sans capture
+      const st = await dl.visionStatus();
+      if (st.locked?.enemy?.length) {
+        const mine = (await guessMyHero(st.locked.ally)) || null;
+        applyDetectedEnemies(mine, st.locked.enemy, null, '✔ Héros retenus (lus à l\'écran)');
+        showMatchAdvice(mine, st.locked.enemy, 'Héros retenus · lus à l\'écran');
+      }
+      checkRecap(); watchMatch();
+    }
+    updateVisionStatus();
+  } catch (err) {
+    fail($('#heroesView'), err);
+  }
+})();

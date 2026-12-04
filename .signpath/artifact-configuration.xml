@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Configuration d'artefact à coller dans le projet SignPath (Artifact configurations).
+     GitHub Actions envoie un ZIP qui contient l'installateur NSIS Deadlock-Stats-Setup-X.Y.Z.exe. -->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <zip-file>
+    <pe-file path="Deadlock-Stats-Setup-*.exe">
+      <authenticode-sign/>
+    </pe-file>
+  </zip-file>
+</artifact-configuration>
