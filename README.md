@@ -54,6 +54,10 @@ Screen reading (hero portraits) happens entirely on your computer: no screenshot
 Settings are stored locally in `%APPDATA%\Deadlock Stats\settings.json` (Windows) or in the app's storage (Android, web).
 Full policy (French): https://thegosth2014.github.io/deadlock-stats/confidentialite.html
 
+## Du même auteur
+
+[Deadlock Mod Manager](https://github.com/thegosth2014/deadlock-mod-manager) : gestionnaire de mods Deadlock, installe les mods GameBanana en un clic ([site](https://thegosth2014.github.io/deadlock-mod-manager/)).
+
 ## Licence
 
 [MIT](LICENSE)
