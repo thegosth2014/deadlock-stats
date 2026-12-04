@@ -102,7 +102,7 @@ test.describe('Site en allemand', () => {
   test('sans réglage, la langue du navigateur est utilisée (textes, noms du jeu)', async ({ page }) => {
     await expect(page.locator('html')).toHaveAttribute('lang', 'de');
     await expect(page.locator('.site-intro h1')).toHaveText('Deadlock-Stats, Tierlist und Builds');
-    await expect(page.locator('.site-nav a[href="#appli"]')).toHaveText('Windows-App');
+    await expect(page.locator('.site-nav a[href="#appli"]:not(.site-cta)')).toHaveText('Windows-App');
     await expect(page.locator('.site-nav .site-cta')).toHaveText('Herunterladen');
     await expect(page.locator('#siteLang')).toHaveValue('de');
     await expect(page).toHaveTitle(/Builds für Deadlock/);
