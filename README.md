@@ -6,6 +6,7 @@ communautaire [deadlock-api.com](https://deadlock-api.com).
 
 - Site : https://thegosth2014.github.io/deadlock-stats/
 - Téléchargement : [dernière release](https://github.com/thegosth2014/deadlock-stats/releases/latest)
+- Android : APK dans les releases, Google Play bientôt ([publication](store/google-play.md))
 - Mode d'emploi complet : [README.txt](README.txt)
 
 Deadlock Stats n'est pas affilié à Valve.
@@ -17,7 +18,8 @@ npm install
 npm start          # lance l'overlay
 npm run web        # construit le site dans docs/ et l'ouvre sur http://localhost:5178
 npm run dist       # construit l'installateur (non signé) dans dist/
-npm test           # tests e2e : overlay (Electron) + site (Edge), avec une API simulée
+npm run android    # appli Android : APK + AAB signés dans dist/ (JDK 21 + Android SDK)
+npm test           # tests e2e : overlay (Electron), site (Edge) et téléphone, avec une API simulée
 ```
 
 ## Publier une version
@@ -47,7 +49,8 @@ requested by the user or the person installing or operating it.
 When you use it, Deadlock Stats sends the searches you make (player names, Steam IDs, match IDs,
 heroes) to the public API [deadlock-api.com](https://deadlock-api.com) to display statistics.
 Screen reading (hero portraits) happens entirely on your computer: no screenshot is sent anywhere.
-Settings are stored locally in `%APPDATA%\Deadlock Stats\settings.json`.
+Settings are stored locally in `%APPDATA%\Deadlock Stats\settings.json` (Windows) or in the app's storage (Android, web).
+Full policy (French): https://thegosth2014.github.io/deadlock-stats/confidentialite.html
 
 ## Licence
 

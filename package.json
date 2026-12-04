@@ -12,7 +12,10 @@
     "dist": "electron-builder --win",
     "build:web": "node build-web.js",
     "web": "node build-web.js && node serve-web.js",
-    "test": "playwright test"
+    "test": "playwright test",
+    "build:app": "node build-web.js --app",
+    "android": "node tools/android-build.js",
+    "icons": "node tools/make-icons.js"
   },
   "build": {
     "appId": "local.deadlock.overlay",
@@ -50,6 +53,9 @@
     }
   },
   "devDependencies": {
+    "@capacitor/android": "^8.3.7",
+    "@capacitor/cli": "^8.3.7",
+    "@capacitor/core": "^8.3.7",
     "@playwright/test": "^1.65.2",
     "electron": "^33.0.0",
     "electron-builder": "^25.1.8"

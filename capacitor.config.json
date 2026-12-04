@@ -1,0 +1,13 @@
+{
+  "appId": "io.github.thegosth2014.deadlockstats",
+  "appName": "Deadlock Stats",
+  "webDir": "mobile-www",
+  "android": {
+    "backgroundColor": "#0c161b",
+    "allowMixedContent": false,
+    "webContentsDebuggingEnabled": false
+  },
+  "plugins": {
+    "SystemBars": { "insetsHandling": "css", "style": "DARK" }
+  }
+}

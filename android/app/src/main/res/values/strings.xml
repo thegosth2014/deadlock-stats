@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Deadlock Stats</string>
+    <string name="title_activity_main">Deadlock Stats</string>
+    <string name="package_name">io.github.thegosth2014.deadlockstats</string>
+    <string name="custom_url_scheme">io.github.thegosth2014.deadlockstats</string>
+</resources>

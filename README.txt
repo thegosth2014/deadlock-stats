@@ -131,6 +131,29 @@ En ligne (GitHub Pages)
     la release. Change aussi le nom du fichier dans DEADSTATS_DOWNLOAD_URL.
 
 
+SUR TÉLÉPHONE
+-------------
+
+  - Le site est installable comme une appli (PWA) : sur Android, bouton « Installer
+    l'appli » ou menu ⋮ > « Installer l'application » ; sur iPhone, Safari > Partager >
+    « Sur l'écran d'accueil ». Il s'ouvre ensuite même sans réseau (web/sw.js).
+  - Appli Android (dossier android, faite avec Capacitor) : la même interface que le site,
+    en plein écran, sans les pages de présentation (npm run build:app la construit dans
+    mobile-www). L'APK est en téléchargement sur le site, et le .aab va sur Google Play.
+  - Construire l'appli Android : JDK 21 et Android SDK installés, puis
+
+        npm run android
+
+    ce qui donne dist\Deadlock-Stats-X.Y.Z.apk et dist\Deadlock-Stats-X.Y.Z.aab, signés avec la clé
+    d'envoi de %USERPROFILE%\.deadlock-stats (jamais dans le dépôt : à sauvegarder).
+  - Publication sur Google Play, textes de la fiche et captures : store\google-play.md.
+  - Site avec les liens téléphone :
+
+        $env:DEADSTATS_APK_URL = 'https://github.com/thegosth2014/deadlock-stats/releases/download/vX.Y.Z/Deadlock-Stats-X.Y.Z.apk'
+        $env:DEADSTATS_PLAY_URL = 'https://play.google.com/store/apps/details?id=io.github.thegosth2014.deadlockstats'
+        npm run build:web
+
+
 STRUCTURE
 ---------
 
@@ -143,3 +166,6 @@ STRUCTURE
   build-web.js   construit le site dans docs/.
   docs/          site compilé, servi par GitHub Pages.
   serve-web.js   petit serveur local pour essayer le site.
+  android/       appli Android (Capacitor), embarque mobile-www.
+  store/         fiche Google Play et étapes de publication.
+  tools/         icônes, captures de la fiche, build Android.

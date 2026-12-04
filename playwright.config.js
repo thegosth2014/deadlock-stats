@@ -12,6 +12,9 @@ module.exports = defineConfig({
   projects: [
     { name: 'overlay', testMatch: 'electron.spec.js' },
     // Edge est déjà installé sur Windows (et sur les machines Windows de GitHub Actions) : rien à télécharger
-    { name: 'site', testMatch: 'web.spec.js', use: { channel: 'msedge', locale: 'fr-FR' } },
+    // Service worker bloqué : sinon page.route ne voit plus les appels simulés à l'API
+    { name: 'site', testMatch: 'web.spec.js', use: { channel: 'msedge', locale: 'fr-FR', serviceWorkers: 'block' } },
+    // Téléphone : site installable (service worker autorisé) et appli Android, écran de Pixel 7
+    { name: 'mobile', testMatch: 'mobile.spec.js', use: { channel: 'msedge', locale: 'fr-FR', viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2.625 } },
   ],
 });

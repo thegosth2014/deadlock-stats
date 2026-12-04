@@ -4,3 +4,7 @@ site/
 signed/
 test-results/
 playwright-report/
+mobile-www
+*.jks
+*.keystore
+keystore.properties

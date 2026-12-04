@@ -16,12 +16,15 @@
   <meta property="og:image" content="https://thegosth2014.github.io/deadlock-stats/overlay.png" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="theme-color" content="#39c5bb" />
-  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","name":"Deadlock Stats","url":"https://thegosth2014.github.io/deadlock-stats/","inLanguage":"fr","description":"Deadlock Stats : profil et historique complet de n'importe quel joueur Deadlock, tier list des héros (winrate, pickrate, KDA), meilleurs builds et conseiller de build contre l'équipe adverse. Gratuit, sur le web et en overlay Windows."},{"@type":"SoftwareApplication","name":"Deadlock Stats","operatingSystem":"Windows 10, Windows 11","applicationCategory":"GameApplication","softwareVersion":"0.2.1","url":"https://thegosth2014.github.io/deadlock-stats/","downloadUrl":"https://github.com/thegosth2014/deadlock-stats/releases/latest/download/Deadlock-Stats-Setup-0.2.1.exe","offers":{"@type":"Offer","price":"0","priceCurrency":"EUR"},"description":"Overlay de stats pour le jeu Deadlock : profils, tier list des héros, builds et build conseillé selon les adversaires."}]}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","name":"Deadlock Stats","url":"https://thegosth2014.github.io/deadlock-stats/","inLanguage":"fr","description":"Deadlock Stats : profil et historique complet de n'importe quel joueur Deadlock, tier list des héros (winrate, pickrate, KDA), meilleurs builds et conseiller de build contre l'équipe adverse. Gratuit, sur le web et en overlay Windows."},{"@type":"SoftwareApplication","name":"Deadlock Stats","operatingSystem":"Windows 10, Windows 11, Android","applicationCategory":"GameApplication","softwareVersion":"0.2.1","url":"https://thegosth2014.github.io/deadlock-stats/","downloadUrl":"https://github.com/thegosth2014/deadlock-stats/releases/latest/download/Deadlock-Stats-Setup-0.2.1.exe","offers":{"@type":"Offer","price":"0","priceCurrency":"EUR"},"description":"Overlay de stats pour le jeu Deadlock : profils, tier list des héros, builds et build conseillé selon les adversaires."}]}</script>
   <meta http-equiv="Content-Security-Policy"
         content="default-src 'self'; img-src 'self' https: data:; style-src 'self' 'unsafe-inline'; connect-src https://api.deadlock-api.com; script-src 'self'" />
   <title>Deadlock Stats : stats, tier list des héros et builds Deadlock</title>
   <link rel="icon" href="icon-64.png" />
-  <link rel="apple-touch-icon" href="icon-256.png" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Deadlock Stats" />
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="web.css" />
 </head>
@@ -30,6 +33,7 @@
     <a class="site-logo" href="#outils">DEADLOCK<b>STATS</b></a>
     <nav class="site-nav">
       <a href="#outils">Outils</a>
+      <a href="#telephone">Sur téléphone</a>
       <a href="#appli">L'appli Windows</a>
       <a class="site-cta" href="https://github.com/thegosth2014/deadlock-stats/releases/latest/download/Deadlock-Stats-Setup-0.2.1.exe">Télécharger</a>
     </nav>
@@ -259,7 +263,20 @@
     <div id="toast" class="toast"></div>
     <footer id="footer" data-desktop>Données : deadlock-api.com</footer>
   </div>
-    <section class="site-app" id="appli">
+    <section class="site-phone" id="telephone">
+    <div class="site-phone-text">
+      <h2>Sur ton téléphone</h2>
+      <p>Les mêmes outils dans une appli : profil et historique des joueurs, tier list des héros, builds et conseiller,
+        toujours à portée de main entre deux parties.</p>
+      <div class="phone-actions">
+        <button type="button" class="site-cta big" id="pwaInstall" hidden>Installer l'appli</button>
+        <a class="site-cta big ghost" href="https://github.com/thegosth2014/deadlock-stats/releases/download/v0.2.1/Deadlock-Stats-0.2.1.apk">Télécharger l'APK Android</a>
+      </div>
+      <div class="site-meta">APK : Android 7 ou plus récent. Android te demandera d'autoriser l'installation depuis ton navigateur.</div>
+      <div class="site-meta" id="phoneHint">Sur Android : menu ⋮ du navigateur puis « Installer l'application ». Sur iPhone : Partager puis « Sur l'écran d'accueil ».</div>
+    </div>
+  </section>
+  <section class="site-app" id="appli">
     <div class="site-app-text">
       <h2>En partie, l'overlay prend le relais</h2>
       <p>L'appli Windows affiche ces mêmes outils par-dessus Deadlock et ajoute ce qu'un site ne peut pas faire :</p>
@@ -304,11 +321,13 @@
   <footer class="site-foot">
     Données : <a href="https://deadlock-api.com">deadlock-api.com</a> · Deadlock Stats n'est pas affilié à Valve.<br>
     <a href="https://github.com/thegosth2014/deadlock-stats">Code source (MIT)</a> ·
+    <a href="confidentialite.html">Confidentialité</a> ·
     <a href="https://github.com/thegosth2014/deadlock-stats#code-signing-policy">Code signing policy</a> ·
     Free code signing provided by <a href="https://about.signpath.io">SignPath.io</a>, certificate by <a href="https://signpath.org">SignPath Foundation</a>
   </footer>
 
   <script src="dl-web.js"></script>
   <script src="app.js"></script>
+  <script src="pwa.js"></script>
 </body>
 </html>

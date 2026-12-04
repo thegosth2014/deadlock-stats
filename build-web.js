@@ -8,7 +8,9 @@ const path = require('path');
 
 const root = __dirname;
 // DEADSTATS_WEB_OUT : dossier de sortie (les tests e2e construisent ailleurs que docs/)
-const out = path.resolve(root, process.env.DEADSTATS_WEB_OUT || 'docs');
+// DEADSTATS_TARGET=app : version pour l'appli Android (Capacitor), sans les pages de présentation
+const TARGET = process.env.DEADSTATS_TARGET === 'app' || process.argv.includes('--app') ? 'app' : 'site';
+const out = path.resolve(root, process.env.DEADSTATS_WEB_OUT || (TARGET === 'app' ? 'mobile-www' : 'docs'));
 const pkg = require('./package.json');
 const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
 
@@ -29,17 +31,59 @@ const hasExe = fs.existsSync(exe);
 const remoteUrl = process.env.DEADSTATS_DOWNLOAD_URL || '';
 if (hasExe && !remoteUrl) fs.copyFileSync(exe, path.join(out, 'download', exeName));
 else fs.rmSync(path.join(out, 'download'), { recursive: true, force: true });
+// Téléphone : APK Android (release GitHub) et fiche Google Play, si elles existent
+const apkUrl = process.env.DEADSTATS_APK_URL || '';
+const playUrl = process.env.DEADSTATS_PLAY_URL || '';
+if (playUrl && !/^https:\/\/play\.google\.com\//.test(playUrl)) throw new Error('DEADSTATS_PLAY_URL doit être une adresse play.google.com');
+if (apkUrl && !/^https:\/\//.test(apkUrl)) throw new Error('DEADSTATS_APK_URL doit être une adresse https');
+const phoneButtons = [
+  playUrl && `<a class="site-cta big" href="${playUrl}">Disponible sur Google Play</a>`,
+  '<button type="button" class="site-cta big" id="pwaInstall" hidden>Installer l\'appli</button>',
+  apkUrl && `<a class="site-cta big ghost" href="${apkUrl}">Télécharger l'APK Android</a>`,
+].filter(Boolean).join('\n        ');
+const apkNote = apkUrl ? '<div class="site-meta">APK : Android 7 ou plus récent. Android te demandera d\'autoriser l\'installation depuis ton navigateur.</div>' : '';
+
 const fill = (s) => s
   .replaceAll('{{download}}', remoteUrl || (hasExe ? `download/${exeName}` : '#appli'))
   .replaceAll('{{version}}', pkg.version)
-  .replaceAll('{{size}}', hasExe ? ` · ${Math.round(fs.statSync(exe).size / 1048576)} Mo` : ' · bientôt disponible');
+  .replaceAll('{{size}}', hasExe ? ` · ${Math.round(fs.statSync(exe).size / 1048576)} Mo` : ' · bientôt disponible')
+  .replaceAll('{{phoneButtons}}', phoneButtons)
+  .replaceAll('{{apkNote}}', apkNote);
 
 let html = read('renderer/index.html');
 html = replaceOnce(html, "style-src 'self' 'unsafe-inline';",
   "style-src 'self' 'unsafe-inline'; connect-src https://api.deadlock-api.com;");
-// ---------- Référencement Google ----------
+
 // Adresse publique du site (GitHub Pages), utilisée pour l'URL canonique, le sitemap et les aperçus
 const SITE_URL = (process.env.DEADSTATS_SITE_URL || 'https://thegosth2014.github.io/deadlock-stats/').replace(/\/?$/, '/');
+
+if (TARGET === 'app') {
+  buildApp(html);
+  process.exit(0);
+}
+
+// ---------- Appli Android : l'interface seule, plein écran ----------
+function buildApp(base) {
+  let h = base;
+  h = replaceOnce(h, '<meta charset="UTF-8" />', '<meta charset="UTF-8" />\n'
+    + '  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />\n'
+    + '  <meta name="theme-color" content="#0f1c22" />');
+  h = replaceOnce(h, '<link rel="stylesheet" href="styles.css" />',
+    '<link rel="stylesheet" href="styles.css" />\n  <link rel="stylesheet" href="web.css" />');
+  h = replaceOnce(h, '<body>', '<body class="web app">');
+  h = replaceOnce(h, '<script src="app.js"></script>',
+    '<footer class="app-foot">Données : deadlock-api.com · Deadlock Stats n\'est pas affilié à Valve · v' + pkg.version
+    + `<br><a href="${SITE_URL}confidentialite.html" target="_blank" rel="noopener">Confidentialité</a></footer>\n`
+    + '  <script src="dl-web.js"></script>\n  <script src="app.js"></script>');
+  fs.rmSync(path.join(out, 'download'), { recursive: true, force: true });
+  fs.writeFileSync(path.join(out, 'index.html'), h);
+  for (const [from, to] of [
+    ['renderer/app.js', 'app.js'], ['renderer/styles.css', 'styles.css'],
+    ['web/dl-web.js', 'dl-web.js'], ['web/web.css', 'web.css'], ['assets/icon-64.png', 'icon-64.png'],
+  ]) fs.copyFileSync(path.join(root, from), path.join(out, to));
+  console.log(`Appli téléphone construite dans ${path.relative(root, out) || out}`);
+}
+// ---------- Référencement Google ----------
 const TITLE = 'Deadlock Stats : stats, tier list des héros et builds Deadlock';
 const DESC = 'Deadlock Stats : profil et historique complet de n\'importe quel joueur Deadlock, '
   + 'tier list des héros (winrate, pickrate, KDA), meilleurs builds et conseiller de build contre l\'équipe adverse. '
@@ -50,7 +94,7 @@ const jsonLd = JSON.stringify({
   '@graph': [
     { '@type': 'WebSite', name: 'Deadlock Stats', url: SITE_URL, inLanguage: 'fr', description: DESC },
     {
-      '@type': 'SoftwareApplication', name: 'Deadlock Stats', operatingSystem: 'Windows 10, Windows 11',
+      '@type': 'SoftwareApplication', name: 'Deadlock Stats', operatingSystem: 'Windows 10, Windows 11' + (apkUrl || playUrl ? ', Android' : ''),
       applicationCategory: 'GameApplication', softwareVersion: pkg.version, url: SITE_URL,
       downloadUrl: remoteUrl || undefined, offers: { '@type': 'Offer', price: '0', priceCurrency: 'EUR' },
       description: 'Overlay de stats pour le jeu Deadlock : profils, tier list des héros, builds et build conseillé selon les adversaires.',
@@ -78,19 +122,41 @@ const seo = [
 ].filter(Boolean).map((l) => '  ' + l).join('\n');
 html = replaceOnce(html, '<meta charset="UTF-8" />', '<meta charset="UTF-8" />\n' + seo);
 html = replaceOnce(html, '<title>Deadlock Stats</title>',
-  `<title>${attr(TITLE)}</title>\n  <link rel="icon" href="icon-64.png" />\n  <link rel="apple-touch-icon" href="icon-256.png" />`);
+  `<title>${attr(TITLE)}</title>\n  <link rel="icon" href="icon-64.png" />\n  <link rel="apple-touch-icon" href="icon-192.png" />\n  <link rel="manifest" href="manifest.webmanifest" />\n  <meta name="apple-mobile-web-app-capable" content="yes" />\n  <meta name="apple-mobile-web-app-title" content="Deadlock Stats" />`);
 html = replaceOnce(html, '<link rel="stylesheet" href="styles.css" />',
   '<link rel="stylesheet" href="styles.css" />\n  <link rel="stylesheet" href="web.css" />');
 html = replaceOnce(html, '<body>', '<body class="web">\n' + fill(read('web/top.html')));
 html = replaceOnce(html, '<script src="app.js"></script>',
-  fill(read('web/bottom.html')) + '\n  <script src="dl-web.js"></script>\n  <script src="app.js"></script>');
+  fill(read('web/bottom.html')) + '\n  <script src="dl-web.js"></script>\n  <script src="app.js"></script>\n  <script src="pwa.js"></script>');
 fs.writeFileSync(path.join(out, 'index.html'), html);
 
 for (const [from, to] of [
   ['renderer/app.js', 'app.js'], ['renderer/styles.css', 'styles.css'],
   ['web/dl-web.js', 'dl-web.js'], ['web/web.css', 'web.css'], ['web/overlay.png', 'overlay.png'],
-  ['assets/icon-64.png', 'icon-64.png'], ['assets/icon-256.png', 'icon-256.png'],
+  ['assets/icon-64.png', 'icon-64.png'], ['assets/icon-256.png', 'icon-256.png'], ['web/pwa.js', 'pwa.js'], ['web/confidentialite.html', 'confidentialite.html'],
+  ['assets/mobile/icon-192.png', 'icon-192.png'], ['assets/mobile/icon-512.png', 'icon-512.png'],
+  ['assets/mobile/icon-maskable-512.png', 'icon-maskable-512.png'],
 ]) fs.copyFileSync(path.join(root, from), path.join(out, to));
+
+// ---------- Site installable (PWA) : manifeste + service worker ----------
+fs.writeFileSync(path.join(out, 'manifest.webmanifest'), JSON.stringify({
+  name: 'Deadlock Stats', short_name: 'Deadlock Stats', lang: 'fr',
+  description: 'Profils joueurs, tier list des héros et builds Deadlock.',
+  id: './', start_url: './?source=pwa', scope: './', display: 'standalone', orientation: 'portrait',
+  background_color: '#091115', theme_color: '#0f1c22', categories: ['games', 'utilities'],
+  icons: [
+    { src: 'icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+    { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+    { src: 'icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+  ],
+}, null, 2));
+// Nom du cache = empreinte des fichiers : chaque nouvelle version du site remplace l'ancien cache
+const SHELL = ['index.html', 'app.js', 'styles.css', 'web.css', 'dl-web.js', 'pwa.js', 'icon-64.png', 'icon-192.png', 'manifest.webmanifest'];
+const hash = require('crypto').createHash('sha256');
+for (const f of SHELL) hash.update(fs.readFileSync(path.join(out, f)));
+fs.writeFileSync(path.join(out, 'sw.js'), read('web/sw.js')
+  .replace('{{cache}}', 'deadstats-' + hash.digest('hex').slice(0, 12))
+  .replace('{{shell}}', JSON.stringify(['./', ...SHELL])));
 
 // Fichier de validation Google Search Console (à garder : il prouve que le site est à toi)
 for (const f of fs.readdirSync(path.join(root, 'web')).filter((n) => /^google[0-9a-f]+\.html$/.test(n))) {
