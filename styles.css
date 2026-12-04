@@ -167,7 +167,23 @@ h3 { margin: 4px 0 8px; font-size: 12px; text-transform: uppercase; letter-spaci
   opacity: 0; transform: translateY(8px); pointer-events: none; transition: opacity .2s, transform .2s;
 }
 .toast.show { opacity: 1; transform: none; }
-.match-card { border-color: var(--accent); box-shadow: 0 0 0 1px rgba(57, 197, 187, .25) inset; }
+/* Historique de recherche */
+.recent-head { display: flex; align-items: center; justify-content: space-between; }
+.recent-head h3 { margin: 0; }
+.link-btn { background: none; border: 0; color: var(--muted); font: inherit; font-size: 11px; cursor: pointer; padding: 4px; }
+.link-btn:hover { color: var(--accent); }
+.recent-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.recent-item {
+  display: flex; align-items: center; gap: 6px; max-width: 100%; padding: 3px 4px 3px 3px; cursor: pointer;
+  background: var(--panel-2); border: 1px solid var(--line); border-radius: 20px;
+}
+.recent-item:hover, .recent-item:focus-visible { border-color: var(--accent); outline: none; }
+.recent-item img, .recent-noimg { width: 22px; height: 22px; border-radius: 50%; flex: none; background: var(--line); }
+.recent-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 140px; }
+.recent-del { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 14px; line-height: 1; padding: 0 4px; }
+.recent-del:hover { color: var(--loss); }
+
+.match-card {border-color: var(--accent); box-shadow: 0 0 0 1px rgba(57, 197, 187, .25) inset; }
 .match-card .picker img { width: 30px; height: 30px; cursor: default; }
 
 /* Conseiller de build */

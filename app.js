@@ -160,7 +160,58 @@ $('#searchForm').addEventListener('submit', async (e) => {
   } catch (err) { fail(results, err); }
 });
 
-const isWin = (m) => (m.player_match_outcome ? m.player_match_outcome === 1 : m.match_result === m.player_team);
+// ---------- Historique de recherche (gardé sur ce PC / dans ce navigateur) ----------
+const RECENT_KEY = 'deadlockstats:recentPlayers';
+const RECENT_MAX = 12;
+function loadRecent() {
+  try { return JSON.parse(localStorage.getItem(RECENT_KEY)) || []; } catch { return []; }
+}
+function saveRecent(list) {
+  try { localStorage.setItem(RECENT_KEY, JSON.stringify(list.slice(0, RECENT_MAX))); } catch { /* stockage indisponible */ }
+}
+// Ajoute un profil consulté en tête de l'historique (sauf le tien)
+function rememberPlayer(id, p) {
+  if (!id || id === myId()) return;
+  const list = loadRecent().filter((x) => x.id !== id);
+  list.unshift({ id, name: p.personaname || `Joueur ${id}`, avatar: p.avatarmedium || p.avatar || '', t: Date.now() });
+  saveRecent(list);
+}
+function drawRecent() {
+  const box = $('#recentSearches');
+  const list = loadRecent();
+  if (!list.length) { box.innerHTML = ''; return; }
+  box.innerHTML = `<div class="card recent">
+    <div class="recent-head"><h3>Recherches récentes</h3><button class="link-btn" id="recentClear" type="button">Tout effacer</button></div>
+    <div class="recent-list">${list.map((x) => `
+      <div class="recent-item" data-id="${x.id}" role="button" tabindex="0" title="Ouvrir le profil de ${esc(x.name)}">
+        ${x.avatar ? `<img src="${esc(x.avatar)}" alt="">` : '<span class="recent-noimg"></span>'}
+        <span class="recent-name">${esc(x.name)}</span>
+        <button class="recent-del" type="button" data-del="${x.id}" title="Retirer de l'historique" aria-label="Retirer ${esc(x.name)}">×</button>
+      </div>`).join('')}</div>
+  </div>`;
+  box.querySelector('#recentClear').addEventListener('click', () => { saveRecent([]); drawRecent(); });
+  box.querySelectorAll('.recent-item').forEach((el) => {
+    const open = () => { $('#searchResults').innerHTML = ''; box.innerHTML = ''; showPlayer(Number(el.dataset.id), true); };
+    el.addEventListener('click', open);
+    el.addEventListener('keydown', (e) => { if (e.key === 'Enter') open(); });
+  });
+  box.querySelectorAll('.recent-del').forEach((b) => b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    saveRecent(loadRecent().filter((x) => x.id !== Number(b.dataset.del)));
+    drawRecent();
+    $('#searchInput').focus(); // garde la liste ouverte
+  }));
+}
+// L'historique s'affiche quand on clique dans la barre de recherche, et disparaît quand on en sort
+$('#searchInput').addEventListener('focus', drawRecent);
+$('#searchInput').addEventListener('click', (e) => { if (!e.target.value.trim()) drawRecent(); });
+$('#searchInput').addEventListener('input', (e) => { if (e.target.value.trim()) $('#recentSearches').innerHTML = ''; else drawRecent(); });
+$('#tab-player').addEventListener('focusout', () => setTimeout(() => {
+  if (!$('#tab-player').contains(document.activeElement) && $('#playerView').innerHTML) $('#recentSearches').innerHTML = '';
+}, 150));
+$('#searchForm').addEventListener('submit', () => { $('#recentSearches').innerHTML = ''; });
+
+const isWin =(m) => (m.player_match_outcome ? m.player_match_outcome === 1 : m.match_result === m.player_team);
 
 function showPlayer(id, fresh = false) {
   if (fresh) navStack.length = 0;
@@ -177,6 +228,7 @@ async function renderPlayer(id) {
       dl.get(`/v1/players/${id}/match-history`),
     ]);
     const p = profiles[0] || { personaname: `Joueur ${id}`, avatarfull: '' };
+    rememberPlayer(id, p);
     const matches = [...hist].sort((a, b) => b.start_time - a.start_time);
     if (!matches.length) {
       view.innerHTML = backButton() + '<div class="msg">Aucun match trouvé pour ce joueur (profil privé ?).</div>';

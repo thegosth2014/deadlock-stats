@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://thegosth2014.github.io/deadlock-stats/sitemap.xml
