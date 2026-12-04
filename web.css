@@ -1,0 +1,88 @@
+/* Site web DeadStats : l'interface de l'overlay (styles.css) dans une page.
+   Mêmes couleurs Miku : turquoise #39c5bb, rose #e12885, fond nuit.
+   Les blocs marqués data-desktop (fenêtre, détection de partie, lecture de l'écran) sont cachés. */
+
+[data-desktop] { display: none !important; }
+
+html, body { height: auto; }
+body.web {
+  min-height: 100%;
+  font-size: 14px;
+  user-select: text;
+  background:
+    radial-gradient(900px 420px at 85% -80px, rgba(57, 197, 187, .22), transparent 70%),
+    radial-gradient(700px 360px at -10% 30%, rgba(225, 40, 133, .10), transparent 70%),
+    #091115;
+  overflow-x: clip;
+}
+.web a { color: var(--accent); }
+
+/* En-tête */
+.site-top {
+  max-width: 1040px; margin: 0 auto; padding: 18px max(4vw, 16px);
+  display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+}
+.site-logo { font-weight: 800; font-size: 20px; letter-spacing: 1.5px; color: var(--text) !important; text-decoration: none; }
+.site-logo b { color: var(--accent); }
+.site-nav { display: flex; align-items: center; gap: 6px 20px; flex-wrap: wrap; }
+.site-nav a { color: var(--muted); text-decoration: none; font-weight: 600; }
+.site-nav a:hover { color: var(--text); }
+.web .site-cta {
+  display: inline-flex; align-items: center; min-height: 40px; padding: 0 16px; border-radius: 8px;
+  background: var(--accent); color: #062421 !important; font-weight: 700; text-decoration: none;
+}
+.web .site-cta:hover { background: #4fd8ce; }
+.web .site-cta:focus-visible, .site-nav a:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 3px; }
+.site-cta.big { min-height: 48px; padding: 0 22px; font-size: 16px; margin-top: 18px; }
+
+.site-intro { max-width: 1040px; margin: 0 auto; padding: 12px max(4vw, 16px) 22px; }
+.site-intro h1 {
+  margin: 0 0 10px; font-size: clamp(30px, 4.4vw, 46px); line-height: 1.06; text-wrap: balance; max-width: 18ch;
+}
+.site-intro p { margin: 0; max-width: 62ch; font-size: 16px; color: #b9c4c8; }
+
+/* Les outils : la même interface que l'overlay, en plus large */
+.web .shell {
+  height: auto; max-width: 980px; margin: 0 auto 56px; overflow: visible;
+  border-radius: 14px; background: rgba(12, 22, 27, .92); box-shadow: 0 24px 60px rgba(0, 0, 0, .45);
+}
+.web .tabs { position: sticky; top: 0; z-index: 6; background: #0f1c22; border-radius: 14px 14px 0 0; }
+.web .tabs button { padding: 14px 0; font-size: 15px; min-height: 48px; }
+.web main { overflow: visible; padding: 18px; min-height: 420px; }
+.web .toast { position: fixed; left: 50%; right: auto; bottom: 20px; width: min(520px, calc(100vw - 32px)); translate: -50% 0; }
+.web input, .web select, .web button[type=submit] { font-size: 16px; min-height: 44px; }
+.web .small { font-size: 12px; }
+.web .row > * { min-width: 0; }
+
+/* Bandeau de l'appli */
+.site-app {
+  max-width: 1040px; margin: 0 auto; padding: 40px max(4vw, 16px) 56px;
+  display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 40px; align-items: center;
+  border-top: 1px solid var(--line);
+}
+.site-app h2 { margin: 0 0 10px; font-size: clamp(24px, 3vw, 32px); line-height: 1.1; text-wrap: balance; }
+.site-app p { margin: 0 0 10px; font-size: 16px; color: #b9c4c8; }
+.site-app ul { margin: 0; padding-left: 20px; font-size: 16px; line-height: 1.6; }
+.site-app li::marker { color: var(--accent-2); }
+.site-meta { margin-top: 10px; font-size: 13px; color: var(--muted); }
+.site-shot { margin: 0; justify-self: center; }
+.site-shot img {
+  display: block; width: 100%; max-width: 380px; height: auto;
+  border-radius: 12px; border: 1px solid var(--line); box-shadow: 0 20px 50px rgba(0, 0, 0, .5), 0 0 0 1px rgba(57, 197, 187, .15);
+}
+
+.site-foot { text-align: center; padding: 18px 16px 30px; color: var(--muted); font-size: 13px; border-top: 1px solid var(--line); }
+
+@media (max-width: 760px) {
+  .site-app { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+  .site-shot img { max-width: 320px; }
+}
+@media (max-width: 600px) {
+  .web .shell { border-radius: 0; margin-bottom: 36px; }
+  .web .tabs { border-radius: 0; }
+  .web .tabs button { font-size: 14px; }
+  .web main { padding: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .web *, .web *::before { animation: none !important; transition: none !important; }
+}
