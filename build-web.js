@@ -7,7 +7,8 @@ const fs = require('fs');
 const path = require('path');
 
 const root = __dirname;
-const out = path.join(root, 'docs');
+// DEADSTATS_WEB_OUT : dossier de sortie (les tests e2e construisent ailleurs que docs/)
+const out = path.resolve(root, process.env.DEADSTATS_WEB_OUT || 'docs');
 const pkg = require('./package.json');
 const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
 
@@ -104,4 +105,4 @@ fs.writeFileSync(path.join(out, 'sitemap.xml'),
   + '</urlset>\n');
 fs.writeFileSync(path.join(out, '.nojekyll'), '');
 
-console.log(`Site construit dans docs/ (${hasExe ? 'avec' : 'sans'} l'installateur ${exeName})`);
+console.log(`Site construit dans ${path.relative(root, out) || out} (${hasExe ? 'avec' : 'sans'} l'installateur ${exeName})`);

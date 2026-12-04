@@ -8,7 +8,7 @@ Les données viennent de l'API communautaire deadlock-api.com (https://api.deadl
 INSTALLATION
 ------------
 
-Pour les joueurs : lance Deadlock-Stats-Setup-0.1.0.exe (dossier dist, ou téléchargement sur le site).
+Pour les joueurs : lance Deadlock-Stats-Setup-X.Y.Z.exe (dossier dist, ou téléchargement sur le site).
 
 Pour développer :
   1. Installe Node.js LTS (https://nodejs.org).
@@ -29,7 +29,10 @@ UTILISATION
 Onglets
   - Joueur : recherche par pseudo Steam, SteamID64, [U:1:xxx] ou lien de profil.
     Affiche le rang, le winrate et le KDA sur les 20 derniers matchs, les héros les
-    plus joués et l'historique.
+    plus joués et l'historique. Clic dans la barre de recherche vide : les 12 derniers
+    profils consultés (× pour en retirer un, « Tout effacer »).
+  - Clic sur l'icône d'un item (partout) : sa fiche, avec type, tier, prix, effet actif ou
+    passif et statistiques. Échap ou clic à côté pour fermer.
   - Joueur, puis clic sur un match : les 12 joueurs du match, avec rang, K/D/A, âmes
     et items finaux. Clique sur un pseudo pour ouvrir son profil.
   - Live : la partie en cours d'un joueur, avec pour chacun son rang, son winrate global
@@ -111,7 +114,7 @@ En ligne (GitHub Pages)
   - Le bouton Télécharger pointe vers la dernière release GitHub du dépôt.
   - Pour mettre le site à jour, reconstruis-le avec l'adresse de la release, puis commit et push :
 
-      $env:DEADSTATS_DOWNLOAD_URL = 'https://github.com/thegosth2014/deadlock-stats/releases/latest/download/Deadlock-Stats-Setup-0.1.0.exe'
+      $env:DEADSTATS_DOWNLOAD_URL = 'https://github.com/thegosth2014/deadlock-stats/releases/latest/download/Deadlock-Stats-Setup-0.2.0.exe'
       npm run build:web
 
   - Nouvelle version de l'appli (signée par SignPath) : change « version » dans

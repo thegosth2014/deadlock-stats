@@ -1,0 +1,92 @@
+// Tests e2e de l'overlay (appli Electron), avec l'API simulée sur un serveur local
+// et des réglages isolés : l'overlay que tu utilises au quotidien n'est pas touché.
+'use strict';
+const { test, _electron } = require('@playwright/test');
+const http = require('http');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { respond } = require('./mock-api');
+const { defineHistoryTests } = require('./history.cases');
+const { defineItemTests } = require('./items.cases');
+
+const ROOT = path.join(__dirname, '..');
+let server, apiUrl;
+
+test.beforeAll(async () => {
+  server = http.createServer((req, res) => {
+    const r = respond(req.url);
+    setTimeout(() => {
+      res.writeHead(r.status, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(r.body));
+    }, r.delay);
+  });
+  await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
+  apiUrl = `http://127.0.0.1:${server.address().port}`;
+});
+test.afterAll(() => server?.close());
+
+// Ferme l'appli tout de suite (app.exit), sans attendre la détection du jeu ni l'icône
+// près de l'horloge ; tue le processus s'il traîne, pour ne laisser aucune fenêtre ouverte.
+async function quit(app) {
+  if (!app) return;
+  const proc = app.process();
+  const exited = new Promise((ok) => (proc.exitCode !== null ? ok() : proc.once('exit', ok)));
+  app.evaluate(({ app: a }) => a.exit(0)).catch(() => {});
+  await Promise.race([exited, new Promise((ok) => setTimeout(ok, 5000))]);
+  if (proc.exitCode === null) proc.kill();
+}
+
+let state = {};
+async function launch(userData) {
+  const app = await _electron.launch({
+    args: [ROOT],
+    env: { ...process.env, DEADSTATS_API_URL: apiUrl, DEADSTATS_USER_DATA: userData },
+  });
+  const page = await app.firstWindow();
+  await page.waitForLoadState('domcontentloaded');
+  await page.locator('#searchInput').waitFor();
+  return { app, page };
+}
+
+test.beforeEach(async () => {
+  const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'deadstats-e2e-'));
+  // Pas de compte Steam détecté ni de détection du jeu : l'appli ne dépend que de l'API simulée
+  fs.writeFileSync(path.join(userData, 'settings.json'), JSON.stringify({
+    autoAccount: false, autoShowOnGame: false, autoRecap: false, startHidden: false, screenRead: false,
+  }));
+  state = { userData, ...(await launch(userData)) };
+  state.restart = async () => {
+    await quit(state.app);
+    Object.assign(state, await launch(userData));
+  };
+});
+test.afterEach(async () => {
+  await quit(state.app);
+  // Dossier temporaire : parfois encore verrouillé par Windows juste après la fermeture, on n'insiste pas
+  try { fs.rmSync(state.userData, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* sera nettoyé par Windows */ }
+});
+
+test.describe('Overlay — historique de recherche', () => {
+  defineHistoryTests(() => state);
+});
+
+test.describe('Overlay — fiche des items', () => {
+  defineItemTests(() => state);
+});
+
+test.describe('Overlay — fermeture', () => {
+  // Bug corrigé : fenêtre fermée pendant une animation → « Object has been destroyed » en boucle
+  test('fenêtre détruite pendant le fondu : aucune erreur, ni de l\'animation ni de la détection du jeu', async () => {
+    await state.app.evaluate(({ app }) => {
+      global.__errors = [];
+      process.on('uncaughtException', (e) => global.__errors.push(String(e && e.message)));
+      app.on('before-quit', (e) => e.preventDefault()); // garde le processus en vie pour observer
+    });
+    await state.page.evaluate(() => window.dl.toggle()); // lance l'animation de masquage
+    await state.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().forEach((w) => w.destroy()));
+    await new Promise((ok) => setTimeout(ok, 6500)); // > 1 tour de détection du jeu (5 s)
+    const errors = await state.app.evaluate(() => global.__errors);
+    test.expect(errors).toEqual([]);
+  });
+});

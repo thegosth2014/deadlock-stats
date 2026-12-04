@@ -8,7 +8,10 @@ const path = require('path');
 const ICON = path.join(__dirname, 'assets', 'icon-256.png');
 const TRAY_ICON = path.join(__dirname, 'assets', 'icon-32.png');
 
-const API = 'https://api.deadlock-api.com';
+// Les tests e2e remplacent l'API par un serveur local et isolent les réglages
+// (DEADSTATS_API_URL, DEADSTATS_USER_DATA). En usage normal, ces variables sont absentes.
+const API = process.env.DEADSTATS_API_URL || 'https://api.deadlock-api.com';
+if (process.env.DEADSTATS_USER_DATA) app.setPath('userData', process.env.DEADSTATS_USER_DATA);
 
 // ---------- Paramètres (sauvegardés dans %APPDATA%/Deadlock Stats/settings.json) ----------
 const DEFAULTS = {
@@ -159,9 +162,13 @@ let animTimer = null;
 const targetOpacity = () => Math.max(0.3, Math.min(1, Number(settings.opacity) || 1));
 const easeOut = (t) => 1 - Math.pow(1 - t, 3);
 
+// La fenêtre existe encore (elle peut être détruite pendant une animation ou à la fermeture)
+const winAlive = () => !!win && !win.isDestroyed();
+
 // Anime l'opacité et/ou la hauteur de la fenêtre, puis appelle done()
 function animate({ opacity, height }, done) {
   clearInterval(animTimer);
+  if (!winAlive()) return;
   if (!settings.animations) {
     if (opacity) win.setOpacity(opacity[1]);
     if (height) win.setBounds({ ...win.getBounds(), height: height[1] });
@@ -169,6 +176,8 @@ function animate({ opacity, height }, done) {
   }
   const start = Date.now();
   animTimer = setInterval(() => {
+    // Fenêtre fermée en pleine animation : on arrête, sinon l'erreur se répète à chaque image
+    if (!winAlive()) { clearInterval(animTimer); return; }
     const t = Math.min(1, (Date.now() - start) / ANIM_MS), e = easeOut(t);
     if (opacity) win.setOpacity(opacity[0] + (opacity[1] - opacity[0]) * e);
     if (height) win.setBounds({ ...win.getBounds(), height: Math.round(height[0] + (height[1] - height[0]) * e) });
@@ -192,7 +201,7 @@ function setHidden(h) {
       win.blur();
     } else {
       win.webContents.send('win:anim', 'out');
-      animate({ opacity: [win.getOpacity(), 0] }, () => { if (hidden) win.hide(); });
+      animate({ opacity: [win.getOpacity(), 0] }, () => { if (hidden && winAlive()) win.hide(); });
     }
   } else {
     const was = hiddenAs;
@@ -215,6 +224,7 @@ function setHidden(h) {
 
 // Apparition : fondu + petite glissade du contenu (côté interface)
 function fadeIn() {
+  if (!winAlive()) return;
   win.setOpacity(settings.animations ? 0 : targetOpacity());
   if (!win.isVisible()) win.showInactive();
   win.show();
@@ -237,8 +247,8 @@ function buildTrayMenu() {
   tray.setToolTip(game.running ? 'Deadlock Stats — jeu détecté' : 'Deadlock Stats');
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: hidden || !win?.isVisible() ? 'Afficher l\'overlay' : 'Cacher l\'overlay', click: () => (hidden || !win.isVisible() ? showWindow() : setHidden(true)) },
-    { label: 'Voir le live', click: () => { showWindow(); win.webContents.send('nav:tab', 'live'); } },
-    { label: 'Paramètres', click: () => { showWindow(); win.webContents.send('nav:tab', 'settings'); } },
+    { label: 'Voir le live', click: () => { showWindow(); win?.webContents.send('nav:tab', 'live'); } },
+    { label: 'Paramètres', click: () => { showWindow(); win?.webContents.send('nav:tab', 'settings'); } },
     { label: settings.visionLocked ? `Adversaires retenus (${settings.visionLocked.enemy.length})` : 'Adversaires : pas encore lus', enabled: false },
     { label: 'Relire l\'écran maintenant', enabled: !!settings.visionRegions?.enemy, click: () => visionTick(true) },
     { type: 'separator' },
@@ -590,7 +600,7 @@ function createWindow() {
 
   // Cacher automatiquement quand on clique dans le jeu
   win.on('blur', () => {
-    if (settings.autoHideOnBlur && !hidden) setTimeout(() => !win.isFocused() && setHidden(true), 150);
+    if (settings.autoHideOnBlur && !hidden) setTimeout(() => winAlive() && !win.isFocused() && setHidden(true), 150);
   });
 
   // Mémorise la position et la taille (sauf en mode réduit)
@@ -598,10 +608,17 @@ function createWindow() {
   const remember = () => {
     if (hidden && hiddenAs === 'mini') return;
     clearTimeout(t);
-    t = setTimeout(() => { settings.bounds = win.getBounds(); saveSettings(); }, 500);
+    t = setTimeout(() => { if (!winAlive()) return; settings.bounds = win.getBounds(); saveSettings(); }, 500);
   };
   win.on('move', remember);
   win.on('resize', remember);
+
+  // Fenêtre détruite : on arrête ce qui la touche encore (animation, détection du jeu, lecture de l'écran)
+  win.on('closed', () => {
+    clearInterval(animTimer);
+    clearTimeout(t);
+    win = null;
+  });
 }
 
 // Une seule instance : relancer l'app ré-affiche l'overlay existant

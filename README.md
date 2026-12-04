@@ -17,6 +17,7 @@ npm install
 npm start          # lance l'overlay
 npm run web        # construit le site dans docs/ et l'ouvre sur http://localhost:5178
 npm run dist       # construit l'installateur (non signé) dans dist/
+npm test           # tests e2e : overlay (Electron) + site (Edge), avec une API simulée
 ```
 
 ## Publier une version

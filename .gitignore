@@ -2,3 +2,5 @@ node_modules/
 dist/
 site/
 signed/
+test-results/
+playwright-report/

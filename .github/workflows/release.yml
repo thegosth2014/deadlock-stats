@@ -19,6 +19,8 @@ permissions:
 
 jobs:
   build-sign-release:
+    # Ne tourne qu'une fois SignPath configuré (sinon la release se publie à la main, non signée)
+    if: vars.SIGNPATH_ORGANIZATION_ID != ''
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -39,6 +41,9 @@ jobs:
           if ("v$version" -ne "${{ github.ref_name }}") {
             throw "Le tag ${{ github.ref_name }} ne correspond pas à la version $version de package.json"
           }
+
+      - name: Tests e2e
+        run: npm test
 
       - name: Construire l'installateur (non signé)
         run: npx electron-builder --win --publish never

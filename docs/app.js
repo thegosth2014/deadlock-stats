@@ -71,9 +71,100 @@ function itemTile(id, extraTitle = '') {
   const it = assets.items.get(id);
   if (!it) return '';
   const img = it.shop_image_small || it.shop_image_webp || it.shop_image || it.image_webp || it.image || '';
-  const title = `${it.name}${it.cost ? ` (${it.cost} âmes)` : ''}${extraTitle}`;
-  return `<div class="item ${esc(it.item_slot_type)}" title="${esc(title)}"><img src="${esc(img)}" alt=""></div>`;
+  const title = `${it.name}${it.cost ? ` (${it.cost} âmes)` : ''}${extraTitle} — clique pour la description`;
+  return `<div class="item ${esc(it.item_slot_type)}" data-item="${Number(id)}" role="button" tabindex="0" title="${esc(title)}"><img src="${esc(img)}" alt="${esc(it.name)}"></div>`;
 }
+
+// ---------- Fiche d'un item (clic sur son icône, où qu'elle soit) ----------
+const ITEM_SLOTS = { weapon: 'Arme', vitality: 'Vitalité', spirit: 'Esprit' };
+const ITEM_SECTIONS = { innate: 'Bonus', passive: 'Passif', active: 'Actif' };
+
+// Le texte de l'API contient du HTML : on n'en garde que le texte et les passages mis en valeur,
+// pour qu'aucune balise (image, script, lien…) venue de l'extérieur ne soit insérée telle quelle.
+function safeItemText(html) {
+  const doc = new DOMParser().parseFromString(`<div>${String(html ?? '')}</div>`, 'text/html'); // document inerte
+  const walk = (node) => [...node.childNodes].map((c) => {
+    if (c.nodeType === Node.TEXT_NODE) return esc(c.textContent);
+    if (c.nodeType !== Node.ELEMENT_NODE) return '';
+    if (c.nodeName === 'BR') return '<br>';
+    const strong = c.classList.contains('highlight') || /^(B|STRONG)$/.test(c.nodeName);
+    return strong ? `<b class="hl">${walk(c)}</b>` : walk(c);
+  }).join('');
+  return doc.body.firstChild ? walk(doc.body.firstChild) : '';
+}
+
+// Une statistique de l'item (« Temps de récupération 270 s »), ou null si elle ne s'applique pas
+function itemStat(it, key) {
+  const p = it.properties?.[key];
+  if (!p || !p.label) return null;
+  const v = String(p.value ?? '').trim();
+  const n = parseFloat(v);
+  if (!v || v === String(p.disable_value ?? '') || n === 0 || n === -1) return null;
+  const post = String(p.postfix ?? '').trim();
+  const value = post && !v.endsWith(post) ? `${v} ${post}` : v;
+  return `<div class="istat"><span>${esc(p.label)}</span><b>${esc(value)}</b></div>`;
+}
+
+function itemSheet(it) {
+  const head = [ITEM_SLOTS[it.item_slot_type], it.item_tier ? `Tier ${it.item_tier}` : '',
+    it.cost ? `${Number(it.cost).toLocaleString('fr-FR')} âmes` : ''].filter(Boolean).join(' · ');
+  const sections = (Array.isArray(it.tooltip_sections) ? it.tooltip_sections : []).map((s) => {
+    const body = (s.section_attributes || []).map((a) => {
+      const keys = [...new Set([...(a.important_properties || []), ...(a.properties || []), ...(a.elevated_properties || [])])];
+      const stats = keys.map((k) => itemStat(it, k)).filter(Boolean).join('');
+      const text = a.loc_string ? `<p class="idesc">${safeItemText(a.loc_string)}</p>` : '';
+      return text + (stats ? `<div class="istats">${stats}</div>` : '');
+    }).join('');
+    return body ? `<div class="isec"><div class="isec-name ${esc(s.section_type)}">${esc(ITEM_SECTIONS[s.section_type] || s.section_type || '')}</div>${body}</div>` : '';
+  }).join('');
+  // Pas de sections détaillées : on se rabat sur la description simple
+  const fallback = it.description?.desc ? `<p class="idesc">${safeItemText(it.description.desc)}</p>` : '';
+  const img = it.shop_image_small || it.shop_image_webp || it.shop_image || it.image_webp || it.image || '';
+  return `<div class="ipop-card" role="dialog" aria-modal="true" aria-label="${esc(it.name)}" tabindex="-1">
+      <button class="ipop-close" type="button" aria-label="Fermer">×</button>
+      <div class="ipop-head">
+        <div class="item ${esc(it.item_slot_type)}"><img src="${esc(img)}" alt=""></div>
+        <div><div class="ipop-name">${esc(it.name)}</div><div class="muted small">${esc(head)}</div></div>
+      </div>
+      ${sections || fallback || '<p class="muted">Pas de description pour cet item.</p>'}
+    </div>`;
+}
+
+let itemOpener = null; // l'icône cliquée, pour lui rendre le focus à la fermeture
+function closeItem() {
+  const pop = $('#itemPop');
+  if (!pop) return;
+  pop.remove();
+  itemOpener?.focus?.();
+  itemOpener = null;
+}
+function openItem(id, opener) {
+  const it = assets.items.get(id);
+  if (!it) return;
+  closeItem();
+  itemOpener = opener || null;
+  const pop = document.createElement('div');
+  pop.id = 'itemPop';
+  pop.className = 'ipop';
+  pop.innerHTML = itemSheet(it);
+  pop.addEventListener('click', (e) => { if (e.target === pop || e.target.closest('.ipop-close')) closeItem(); });
+  ($('.shell') || document.body).appendChild(pop);
+  pop.querySelector('.ipop-card').focus();
+}
+// Écoute en phase de capture : le clic sur un item ne déclenche pas aussi la ligne qui le contient
+// (joueur, match…), et ça marche pour les items affichés plus tard sans rien rebrancher.
+document.addEventListener('click', (e) => {
+  const tile = e.target.closest?.('.item[data-item]');
+  if (!tile || tile.closest('#itemPop')) return;
+  e.preventDefault();
+  e.stopPropagation();
+  openItem(Number(tile.dataset.item), tile);
+}, true);
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && $('#itemPop')) { e.preventDefault(); closeItem(); return; }
+  const tile = e.target.closest?.('.item[data-item]');
+  if (tile && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openItem(Number(tile.dataset.item), tile); }
+});
 
 // Noms Steam + rangs d'une liste de joueurs, en 2 requêtes groupées
 async function playersInfo(ids) {
@@ -163,8 +254,21 @@ $('#searchForm').addEventListener('submit', async (e) => {
 // ---------- Historique de recherche (gardé sur ce PC / dans ce navigateur) ----------
 const RECENT_KEY = 'deadlockstats:recentPlayers';
 const RECENT_MAX = 12;
+// Relit l'historique en écartant tout ce qui n'est pas une entrée valide
+// (valeur corrompue, ancienne version, modification à la main) : il ne doit jamais casser la recherche.
 function loadRecent() {
-  try { return JSON.parse(localStorage.getItem(RECENT_KEY)) || []; } catch { return []; }
+  let raw;
+  try { raw = JSON.parse(localStorage.getItem(RECENT_KEY)); } catch { return []; }
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set();
+  return raw.filter((x) => x && Number.isSafeInteger(x.id) && x.id > 0 && !seen.has(x.id) && seen.add(x.id))
+    .map((x) => ({
+      id: x.id,
+      name: typeof x.name === 'string' && x.name.trim() ? x.name : `Joueur ${x.id}`,
+      avatar: typeof x.avatar === 'string' && /^https:\/\//.test(x.avatar) ? x.avatar : '',
+      t: Number(x.t) || 0,
+    }))
+    .slice(0, RECENT_MAX);
 }
 function saveRecent(list) {
   try { localStorage.setItem(RECENT_KEY, JSON.stringify(list.slice(0, RECENT_MAX))); } catch { /* stockage indisponible */ }
@@ -178,7 +282,7 @@ function rememberPlayer(id, p) {
 }
 function drawRecent() {
   const box = $('#recentSearches');
-  const list = loadRecent();
+  const list = loadRecent().filter((x) => x.id !== myId()); // ton compte a pu être défini après coup
   if (!list.length) { box.innerHTML = ''; return; }
   box.innerHTML = `<div class="card recent">
     <div class="recent-head"><h3>Recherches récentes</h3><button class="link-btn" id="recentClear" type="button">Tout effacer</button></div>
@@ -218,8 +322,13 @@ function showPlayer(id, fresh = false) {
   navigate(() => renderPlayer(id));
 }
 
+// Numéro du dernier affichage demandé dans l'onglet Joueur : une réponse lente
+// d'un profil ou d'un match qu'on a déjà quitté ne doit pas écraser l'écran actuel.
+let viewSeq = 0;
+
 async function renderPlayer(id) {
   const view = $('#playerView');
+  const seq = ++viewSeq;
   loading(view);
   try {
     const [profiles, rank, hist] = await Promise.all([
@@ -227,6 +336,7 @@ async function renderPlayer(id) {
       dl.get(`/v1/players/${id}/rank`).catch(() => null),
       dl.get(`/v1/players/${id}/match-history`),
     ]);
+    if (seq !== viewSeq) return; // un autre profil a été demandé entre-temps
     const p = profiles[0] || { personaname: `Joueur ${id}`, avatarfull: '' };
     rememberPlayer(id, p);
     const matches = [...hist].sort((a, b) => b.start_time - a.start_time);
@@ -402,7 +512,7 @@ async function renderPlayer(id) {
         e.target.textContent = 'Synchro impossible pour l\'instant (1 fois par heure max)';
       }
     });
-  } catch (err) { fail(view, err); }
+  } catch (err) { if (seq === viewSeq) fail(view, err); }
 }
 
 const dateFr = (t) => new Date(t * 1000).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -414,12 +524,14 @@ const monthFr = (t) => {
 // Détail d'un match terminé : les 12 joueurs, leurs stats et leurs items
 async function renderMatch(matchId, focusId) {
   const view = $('#playerView');
+  const seq = ++viewSeq;
   loading(view, 'Chargement du match…');
   try {
     const md = await dl.get(`/v1/matches/${matchId}/metadata`);
     const mi = md.match_info || md;
     const players = mi.players || [];
     const { names, ranks } = await playersInfo(players.map((p) => p.account_id));
+    if (seq !== viewSeq) return; // on a quitté ce match entre-temps
     const focus = players.find((p) => p.account_id === focusId);
     const won = focus ? focus.team === mi.winning_team : null;
 
@@ -463,6 +575,7 @@ async function renderMatch(matchId, focusId) {
     view.querySelector('#adviceBtn')?.addEventListener('click', () =>
       openAdvisor(focus.hero_id, players.filter((p) => p.team !== focus.team).map((p) => p.hero_id)));
   } catch (err) {
+    if (seq !== viewSeq) return;
     view.innerHTML = backButton() + `<div class="msg err">Détail du match indisponible : ${esc(err.message)}</div>`;
     bindBack(view);
   }

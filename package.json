@@ -1,7 +1,7 @@
 {
   "name": "deadlock-overlay",
   "productName": "Deadlock Stats",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Overlay de stats Deadlock (profil joueur, tier list des héros, builds) basé sur deadlock-api.com",
   "author": "thegosth2014",
   "license": "MIT",
@@ -11,16 +11,29 @@
     "start": "electron .",
     "dist": "electron-builder --win",
     "build:web": "node build-web.js",
-    "web": "node build-web.js && node serve-web.js"
+    "web": "node build-web.js && node serve-web.js",
+    "test": "playwright test"
   },
   "build": {
     "appId": "local.deadlock.overlay",
     "productName": "Deadlock Stats",
-    "directories": { "output": "dist" },
-    "files": ["main.js", "preload.js", "vision.js", "calibrate-preload.js", "renderer/**", "assets/**", "package.json"],
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "vision.js",
+      "calibrate-preload.js",
+      "renderer/**",
+      "assets/**",
+      "package.json"
+    ],
     "win": {
       "icon": "assets/icon-256.png",
-      "target": ["nsis"]
+      "target": [
+        "nsis"
+      ]
     },
     "nsis": {
       "oneClick": false,
@@ -29,12 +42,15 @@
       "createStartMenuShortcut": true,
       "shortcutName": "Deadlock Stats",
       "include": "build/installer.nsh",
-      "installerLanguages": ["fr_FR"],
+      "installerLanguages": [
+        "fr_FR"
+      ],
       "language": "1036",
       "artifactName": "Deadlock-Stats-Setup-${version}.exe"
     }
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "electron": "^33.0.0",
     "electron-builder": "^25.1.8"
   },

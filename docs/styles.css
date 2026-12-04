@@ -119,6 +119,37 @@ h3 { margin: 4px 0 8px; font-size: 12px; text-transform: uppercase; letter-spaci
 .item.weapon { border-bottom-color: var(--weapon); }
 .item.vitality { border-bottom-color: var(--vitality); }
 .item.spirit { border-bottom-color: var(--spirit); }
+.item[data-item] { cursor: pointer; }
+.item[data-item]:hover, .item[data-item]:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
+
+/* Fiche d'un item (clic sur son icône) */
+.ipop {
+  position: fixed; inset: 0; z-index: 50;
+  display: flex; align-items: center; justify-content: center; padding: 16px;
+  background: rgba(0, 0, 0, 0.55);
+}
+.ipop-card {
+  position: relative; width: 100%; max-width: 420px; max-height: 100%; overflow-y: auto;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px;
+  user-select: text; outline: none; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+}
+.ipop-close {
+  position: absolute; top: 6px; right: 8px; background: none; border: 0; color: var(--muted);
+  font-size: 20px; line-height: 1; cursor: pointer; padding: 4px;
+}
+.ipop-close:hover { color: var(--text); }
+.ipop-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; padding-right: 24px; }
+.ipop-head .item { width: 48px; height: 48px; flex: none; }
+.ipop-name { font-size: 16px; font-weight: 600; }
+.isec { border-top: 1px solid var(--line); padding-top: 8px; margin-top: 8px; }
+.isec-name { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-bottom: 4px; }
+.isec-name.active { color: var(--accent); }
+.idesc { margin: 0 0 6px; }
+.idesc .hl { color: var(--accent); font-weight: 600; }
+.istats { display: grid; gap: 2px; }
+.istat { display: flex; justify-content: space-between; gap: 12px; font-size: 12px; }
+.istat span { color: var(--muted); }
+
 .item-row { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--line); }
 .item-row .item { width: 32px; height: 32px; }
 
