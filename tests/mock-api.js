@@ -70,8 +70,8 @@ function respond(urlPath) {
   }
   let mm = p.match(/^\/v1\/matches\/(\d+)\/metadata$/);
   if (mm) {
-    const pl = (account_id, team, items) => ({ account_id, team, hero_id: 1, net_worth: 30000, kills: 5, deaths: 3, assists: 7, level: 30, last_hits: 200, items: items.map((item_id) => ({ item_id })) });
-    return ok({ match_info: { match_id: Number(mm[1]), winning_team: 0, players: [pl(1001, 0, [501, 502, 503]), pl(1002, 1, [502])] } });
+    const pl = (account_id, team, items) => ({ account_id, team, hero_id: 1, net_worth: 30000, kills: 5, deaths: 3, assists: 7, level: 30, last_hits: 200, items: items.map((x) => (Array.isArray(x) ? { item_id: x[0], game_time_s: x[1], sold_time_s: x[2] || 0 } : { item_id: x })) });
+    return ok({ match_info: { match_id: Number(mm[1]), winning_team: 0, players: [pl(1001, 0, [[503, 1700], [501, 120], [502, 900, 1600]]), pl(1002, 1, [502])] } });
   }
   if (p === '/v1/players/steam-search') {
     const q = (u.searchParams.get('search_query') || '').toLowerCase();

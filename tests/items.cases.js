@@ -92,6 +92,33 @@ function defineItemTests(ctx) {
     await page().keyboard.press('Escape');
     await expect(page().locator('#playerView .pl')).toHaveCount(2); // toujours sur le match
   });
+
+  test('détail d\'un match : clic sur un joueur → son build dans l\'ordre, par phase, items revendus grisés', async () => {
+    await openMatch();
+    const row = page().locator('#playerView .pl[data-build-of="1001"]');
+    const build = row.locator('.pl-build');
+    await expect(build).toBeHidden();
+    await expect(row.locator('> .items .item')).toHaveCount(2); // 502 revendu : pas dans l'inventaire final
+    await row.locator('.top .num').first().click();
+    await expect(build).toBeVisible();
+    await expect(row.locator('.top')).toHaveAttribute('aria-expanded', 'true');
+    // Ordre d'achat : 501 (2:00), 502 (15:00, revendu à 26:40), 503 (28:20)
+    expect(await build.locator('.build-buy .item').evaluateAll((els) => els.map((e) => e.dataset.item))).toEqual(['501', '502', '503']);
+    await expect(build.locator('.build-buy .when')).toHaveText(['2:00', '15:00', '28:20']);
+    await expect(build.locator('.build-phase')).toHaveCount(3);
+    await expect(build.locator('.build-buy.sold .item')).toHaveAttribute('data-item', '502');
+    await expect(build.locator('.build-sum')).toContainText('3 achats');
+    await expect(build.locator('.build-sum')).toContainText('1 revendus');
+    // Clic sur un item du build : sa fiche, le build reste ouvert
+    await build.locator('.item[data-item="503"]').click();
+    await expect(pop()).toBeVisible();
+    await page().keyboard.press('Escape');
+    await expect(build).toBeVisible();
+    // Le nom mène toujours au profil ; un 2e clic sur la ligne referme le build
+    await row.locator('.top .num').first().click();
+    await expect(build).toBeHidden();
+    await expect(row.locator('> .items')).toBeVisible();
+  });
 }
 
 module.exports = { defineItemTests };

@@ -109,7 +109,7 @@ h3 { margin: 4px 0 8px; font-size: 12px; text-transform: uppercase; letter-spaci
 /* Lignes héros / matchs */
 .line { display: flex; align-items: center; gap: 8px; padding: 5px 4px; border-bottom: 1px solid var(--line); }
 .line:last-child { border-bottom: 0; }
-.line .hero-ico { width: 34px; height: 34px; border-radius: 4px; object-fit: cover; background: var(--panel-2); }
+.line .hero-ico, .pl .hero-ico { width: 34px; height: 34px; border-radius: 4px; object-fit: cover; background: var(--panel-2); }
 .line .grow { flex: 1; min-width: 0; }
 .line .num { width: 58px; text-align: right; }
 .line.win { box-shadow: inset 3px 0 0 var(--win); }
@@ -188,6 +188,21 @@ h3 { margin: 4px 0 8px; font-size: 12px; text-transform: uppercase; letter-spaci
 .pl .items { margin-top: 4px; padding-left: 42px; }
 .pl .items .item { width: 24px; height: 24px; padding: 2px; }
 .pl.me { background: rgba(57, 197, 187, 0.10); border-radius: 6px; }
+/* Build complet d'un joueur (clic sur sa ligne dans le détail d'un match) */
+.pl .top { cursor: pointer; border-radius: 6px; }
+.pl .top:hover, .pl .top:focus-visible { background: rgba(255, 255, 255, 0.04); outline: none; }
+.pl .build-caret { color: var(--muted, #8aa); font-size: 11px; transition: transform .15s; }
+.pl.open .build-caret { transform: rotate(180deg); }
+.pl.open > .items { display: none; }
+.pl-build { margin: 6px 0 2px 42px; }
+.pl-build .build-sum { margin-bottom: 6px; }
+.build-phase { margin-bottom: 8px; }
+.build-buys { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 3px; }
+.build-buy { display: flex; flex-direction: column; align-items: center; gap: 1px; }
+.build-buy .item { width: 32px; height: 32px; padding: 2px; }
+.build-buy .when { font-size: 10px; color: var(--muted, #8aa); font-variant-numeric: tabular-nums; }
+.build-buy.sold { opacity: .45; }
+.build-buy.sold .when { text-decoration: line-through; }
 .tag { font-size: 10px; padding: 1px 5px; border-radius: 3px; background: var(--panel-2); color: var(--muted); }
 .result-banner { text-align: center; font-weight: 700; padding: 6px; border-radius: 6px; margin-bottom: 8px; }
 .result-banner.w { background: rgba(79, 191, 127, 0.12); }

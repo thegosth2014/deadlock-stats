@@ -549,8 +549,8 @@ async function renderMatch(matchId, focusId) {
           const items = (p.items || [])
             .filter((it) => assets.items.has(it.item_id) && !it.sold_time_s)
             .map((it) => itemTile(it.item_id)).join('');
-          return `<div class="pl ${p.account_id === focusId ? 'me' : ''}">
-            <div class="top">
+          return `<div class="pl ${p.account_id === focusId ? 'me' : ''}" data-build-of="${p.account_id}">
+            <div class="top" role="button" tabindex="0" aria-expanded="false" title="${esc(t('Clique pour voir son build'))}">
               <img class="hero-ico" src="${esc(heroIcon(p.hero_id))}" alt="" title="${esc(hero(p.hero_id).name)}">
               <div class="grow">
                 <span class="link" data-player="${p.account_id}">${esc(prof?.personaname || t('Joueur {id}', { id: p.account_id }))}</span>
@@ -559,8 +559,10 @@ async function renderMatch(matchId, focusId) {
               ${r.img ? `<img class="rank-ico" src="${esc(r.img)}" title="${esc(r.name)}" alt="">` : ''}
               <div class="num">${p.kills}/${p.deaths}/${p.assists}</div>
               <div class="num muted">${souls(p.net_worth)}</div>
+              <span class="build-caret" aria-hidden="true">▾</span>
             </div>
             <div class="items">${items}</div>
+            <div class="pl-build" hidden></div>
           </div>`;
         }).join('')}
       </div>`;
@@ -573,6 +575,7 @@ async function renderMatch(matchId, focusId) {
       ${teamBlock(0)}${teamBlock(1)}`;
     bindBack(view);
     bindPlayerLinks(view);
+    bindBuildToggles(view, players);
     view.querySelector('#adviceBtn')?.addEventListener('click', () =>
       openAdvisor(focus.hero_id, players.filter((p) => p.team !== focus.team).map((p) => p.hero_id)));
   } catch (err) {
@@ -580,6 +583,47 @@ async function renderMatch(matchId, focusId) {
     view.innerHTML = backButton() + `<div class="msg err">${esc(t('Détail du match indisponible : {err}', { err: errText(err) }))}</div>`;
     bindBack(view);
   }
+}
+
+// Build complet d'un joueur dans un match : tous ses achats dans l'ordre, avec la minute,
+// regroupés par phase de jeu ; les items revendus restent visibles, grisés.
+const BUILD_PHASES = [[0, () => t('Début de partie (0–10 min)')], [600, () => t('Milieu de partie (10–25 min)')], [1500, () => t('Fin de partie (25 min et +)')]];
+function buildHtml(p) {
+  const buys = (p.items || [])
+    .filter((it) => assets.items.has(it.item_id))
+    .sort((a, b) => (a.game_time_s || 0) - (b.game_time_s || 0));
+  if (!buys.length) return `<div class="muted small">${t('Aucun achat enregistré pour ce joueur.')}</div>`;
+  const spent = sum(buys, (it) => assets.items.get(it.item_id).cost || 0);
+  const phases = BUILD_PHASES.map(([from, label], k) => {
+    const to = BUILD_PHASES[k + 1]?.[0] ?? Infinity;
+    const list = buys.filter((it) => (it.game_time_s || 0) >= from && (it.game_time_s || 0) < to);
+    if (!list.length) return '';
+    return `<div class="build-phase"><div class="muted small">${label()}</div><div class="build-buys">${list.map((it) => {
+      const sold = it.sold_time_s > 0;
+      const extra = ` — ${t('acheté à {t}', { t: dur(it.game_time_s || 0) })}${sold ? ', ' + t('vendu à {t}', { t: dur(it.sold_time_s) }) : ''}`;
+      return `<div class="build-buy ${sold ? 'sold' : ''}">${itemTile(it.item_id, extra)}<span class="when">${dur(it.game_time_s || 0)}</span></div>`;
+    }).join('')}</div></div>`;
+  }).join('');
+  const sold = buys.filter((it) => it.sold_time_s > 0).length;
+  return `<div class="muted small build-sum">${t('{n} achats · {souls} âmes dépensées', { n: buys.length, souls: souls(spent) })}${sold ? ' · ' + t('{n} revendus (grisés)', { n: sold }) : ''}</div>${phases}`;
+}
+
+function bindBuildToggles(root, players) {
+  root.querySelectorAll('.pl[data-build-of]').forEach((row) => {
+    const top = row.querySelector('.top');
+    const box = row.querySelector('.pl-build');
+    const toggle = () => {
+      const open = box.hidden;
+      if (open && !box.innerHTML) box.innerHTML = buildHtml(players.find((p) => p.account_id === Number(row.dataset.buildOf)) || {});
+      box.hidden = !open;
+      row.classList.toggle('open', open);
+      top.setAttribute('aria-expanded', String(open));
+    };
+    top.addEventListener('click', (e) => { if (!e.target.closest('[data-player], [data-item]')) toggle(); });
+    top.addEventListener('keydown', (e) => {
+      if ((e.key === 'Enter' || e.key === ' ') && e.target === top) { e.preventDefault(); toggle(); }
+    });
+  });
 }
 
 // =====================================================================

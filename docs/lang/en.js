@@ -331,4 +331,13 @@
   "Plateforme": "Platform",
   "Support Deadlock Stats": "Deadlock Stats support",
   "Écris-nous à {mail}": "Write to us at {mail}",
+  "{n} achats · {souls} âmes dépensées": "{n} purchases · {souls} souls spent",
+  "{n} revendus (grisés)": "{n} sold (greyed out)",
+  "acheté à {t}": "bought at {t}",
+  "Aucun achat enregistré pour ce joueur.": "No purchases recorded for this player.",
+  "Clique pour voir son build": "Click to see their build",
+  "Début de partie (0–10 min)": "Early game (0–10 min)",
+  "Fin de partie (25 min et +)": "Late game (25 min+)",
+  "Milieu de partie (10–25 min)": "Mid game (10–25 min)",
+  "vendu à {t}": "sold at {t}",
 });
