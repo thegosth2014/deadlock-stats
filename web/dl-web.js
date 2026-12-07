@@ -104,7 +104,7 @@
     getGame: async () => ({ running: false, account: null }),
     onGameState: noop, onGameStarted: noop, onGameStopped: noop,
     // Support : l'e-mail prérempli s'ouvre dans l'appli de messagerie
-    appInfo: async () => ({ version: '', platform: self.Capacitor?.isNativePlatform?.() ? 'Android' : 'Site web' }),
+    appInfo: async () => ({ version: document.body?.dataset.version || '', platform: self.Capacitor?.isNativePlatform?.() ? 'Android' : 'Site web' }),
     openSupport: async (url) => {
       if (typeof url !== 'string' || !url.startsWith('mailto:deadlockstatssupport@gmail.com?')) return false;
       location.href = url;

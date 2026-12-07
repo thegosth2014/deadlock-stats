@@ -76,7 +76,7 @@ function buildApp(base) {
     + '  <meta name="theme-color" content="#0f1c22" />');
   h = replaceOnce(h, '<link rel="stylesheet" href="styles.css" />',
     '<link rel="stylesheet" href="styles.css" />\n  <link rel="stylesheet" href="web.css" />');
-  h = replaceOnce(h, '<body>', '<body class="web app">');
+  h = replaceOnce(h, '<body>', `<body class="web app" data-version="${pkg.version}">`);
   h = replaceOnce(h, '<script src="app.js"></script>',
     '<footer class="app-foot">Données : deadlock-api.com · Deadlock Stats n\'est pas affilié à Valve · v' + pkg.version
     + `<br><a href="${SITE_URL}confidentialite.html" target="_blank" rel="noopener">Confidentialité</a></footer>\n`
@@ -132,7 +132,7 @@ html = replaceOnce(html, '<title>Deadlock Stats</title>',
   `<title>${attr(TITLE)}</title>\n  <link rel="icon" href="icon-64.png" />\n  <link rel="apple-touch-icon" href="icon-192.png" />\n  <link rel="manifest" href="manifest.webmanifest" />\n  <meta name="apple-mobile-web-app-capable" content="yes" />\n  <meta name="apple-mobile-web-app-title" content="Deadlock Stats" />`);
 html = replaceOnce(html, '<link rel="stylesheet" href="styles.css" />',
   '<link rel="stylesheet" href="styles.css" />\n  <link rel="stylesheet" href="web.css" />');
-html = replaceOnce(html, '<body>', '<body class="web">\n' + fill(read('web/top.html')));
+html = replaceOnce(html, '<body>', `<body class="web" data-version="${pkg.version}">\n` +fill(read('web/top.html')));
 html = replaceOnce(html, '<script src="app.js"></script>',
   fill(read('web/bottom.html')) + '\n  <script src="dl-web.js"></script>\n  <script src="app.js"></script>\n  <script src="pwa.js"></script>');
 fs.writeFileSync(path.join(out, 'index.html'), html);

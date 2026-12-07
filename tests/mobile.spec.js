@@ -218,6 +218,23 @@ test.describe('Appli Android — écran', () => {
     await expect(page.locator('#updateBar')).toBeHidden();
   });
 
+  test('« Contacter le support » : e-mail prérempli avec la version et « Android »', async ({ page }) => {
+    await open(page, 'app');
+    // Comme dans Capacitor ; l'ouverture de l'appli mail est remplacée par un relevé de l'adresse
+    await page.evaluate(() => {
+      window.Capacitor = { isNativePlatform: () => true };
+      window.dl.openSupport = async (u) => { window.__mail = u; return true; };
+    });
+    await page.locator('[data-tab="settings"]').tap();
+    await expect(page.locator('#supportBtn')).toBeVisible();
+    await expect(page.locator('#supportAddr')).toHaveText('deadlockstatssupport@gmail.com');
+    await page.locator('#supportBtn').tap();
+    await expect.poll(() => page.evaluate(() => window.__mail || '')).toContain('mailto:deadlockstatssupport@gmail.com?');
+    const body = decodeURIComponent(await page.evaluate(() => window.__mail));
+    expect(body).toContain('Deadlock Stats ' + require('../package.json').version);
+    expect(body).toContain('Plateforme : Android');
+  });
+
   test('marge de la barre d\'état fournie par Capacitor (--safe-area-inset-top)', async ({ page }) => {
     await open(page, 'app');
     await page.evaluate(() => document.documentElement.style.setProperty('--safe-area-inset-top', '32px'));
