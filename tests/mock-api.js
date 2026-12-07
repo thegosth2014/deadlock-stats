@@ -92,6 +92,13 @@ function respond(urlPath) {
     if (!PLAYERS[id] && id !== STEAMLESS) return { status: 404, body: { error: 'not found' }, delay: 0 };
     return ok(PLAYERS[id]?.noMatches ? [] : matches(id), PLAYERS[id]?.delay || 0);
   }
+  // Partie en cours (Street Brawl, 4 contre 4) pour 1007 ; l'API ne remplit plus duration_s
+  if (p === '/v1/matches/active' && u.searchParams.get('account_id') === '1007') {
+    const pl = (account_id, team) => ({ account_id, team, hero_id: 1, abandoned: null });
+    return ok([{ match_id: 777, start_time: Math.floor(Date.now() / 1000) - 450, duration_s: null, match_mode_parsed: 'Unranked',
+      game_mode_parsed: 'KECitadelGameModeStreetBrawl', region_mode_parsed: 'se_asia', net_worth_team_0: 52000, net_worth_team_1: 48000,
+      players: [pl(1007, 0), pl(1001, 0), pl(2000, 0), pl(2001, 0), pl(1002, 1), pl(2002, 1), pl(2003, 1), pl(2004, 1)] }]);
+  }
   return ok([]); // matches/active, analytics, builds… : rien
 }
 

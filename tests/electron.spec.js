@@ -102,6 +102,21 @@ test.describe('Overlay — version Microsoft Store', () => {
   });
 });
 
+test.describe('Overlay — onglet Live', () => {
+  test('partie en cours : mode Street Brawl, région en clair, temps de jeu calculé (l\'API ne donne plus la durée)', async () => {
+    const { page } = state;
+    await page.locator('[data-tab="live"]').click();
+    await page.locator('#liveInput').fill('1007');
+    await page.locator('#liveInput').press('Enter');
+    const head = page.locator('#liveView > .muted.small').first();
+    await expect(head).toContainText('Street Brawl · Non classé');
+    await expect(head).toContainText('Asie du Sud-Est');
+    await expect(head).toContainText(/7:[3-5]\d de jeu/);
+    await expect(head).not.toContainText('se_asia');
+    await expect(page.locator('#liveView .pl')).toHaveCount(8);
+  });
+});
+
 test.describe('Overlay — support', () => {
   test('« Contacter le support » ouvre un e-mail prérempli vers l\'adresse du support, et rien d\'autre', async () => {
     const { app, page } = state;

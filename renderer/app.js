@@ -655,6 +655,22 @@ function scheduleLive() {
   }, s * 1000);
 }
 
+// En-tête d'une partie en cours. L'API ne remplit plus duration_s : le temps de jeu se calcule
+// depuis start_time. Street Brawl (4 contre 4) est un mode à part, en plus de Classé / Non classé.
+function liveModeLabel(m) {
+  const mode = /ranked/i.test(m.match_mode_parsed || '') && !/unranked/i.test(m.match_mode_parsed || '') ? t('Classé') : t('Non classé');
+  return /streetbrawl/i.test(m.game_mode_parsed || '') ? `Street Brawl · ${mode}` : mode;
+}
+function liveRegionLabel(r) {
+  const names = { europe: t('Europe'), row: t('Reste du monde'), n_america: t('Amérique du Nord'), s_america: t('Amérique du Sud'),
+    se_asia: t('Asie du Sud-Est'), russia: t('Russie'), oceania: t('Océanie') };
+  return names[String(r || '').toLowerCase()] || String(r || '');
+}
+function liveElapsed(m) {
+  const s = m.duration_s ?? (m.start_time ? Date.now() / 1000 - m.start_time : null);
+  return s != null && s >= 0 && s < 4 * 3600 ? t('{t} de jeu', { t: dur(s) }) : t('en cours');
+}
+
 async function loadLive(silent = false) {
   const view = $('#liveView');
   if (!silent) loading(view, t('Recherche de la partie en cours…'));
@@ -718,7 +734,7 @@ async function loadLive(silent = false) {
 
     view.innerHTML = `
       <div class="muted small" style="margin-bottom:8px">
-        ${esc(match.match_mode_parsed || '')} · ${esc(match.region_mode_parsed || '')} · ${match.duration_s ? dur(match.duration_s) : t('en cours')}
+        ${esc(liveModeLabel(match))} · ${esc(liveRegionLabel(match.region_mode_parsed))} · ${liveElapsed(match)}
         · ${t('mis à jour {time}', { time: new Date().toLocaleTimeString(LOCALE()) })}
       </div>
       ${teamBlock(0)}${teamBlock(1)}

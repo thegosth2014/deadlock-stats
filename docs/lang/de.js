@@ -340,4 +340,12 @@
   "Fin de partie (25 min et +)": "Late Game (ab 25 Min.)",
   "Milieu de partie (10–25 min)": "Mid Game (10–25 Min.)",
   "vendu à {t}": "verkauft bei {t}",
+  "{t} de jeu": "{t} gespielt",
+  "Amérique du Nord": "Nordamerika",
+  "Amérique du Sud": "Südamerika",
+  "Asie du Sud-Est": "Südostasien",
+  "Europe": "Europa",
+  "Océanie": "Ozeanien",
+  "Reste du monde": "Rest der Welt",
+  "Russie": "Russland",
 });
