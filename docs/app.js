@@ -1164,6 +1164,8 @@ async function checkUpdate(manual = false) {
   if (!dl.checkUpdate) return null;
   let u = null;
   try { u = await dl.checkUpdate(); } catch { u = null; }
+  // Installée depuis le Microsoft Store : mises à jour automatiques, pas de bandeau ni de bouton
+  if (u?.store) { $('#updateBtn')?.remove(); updateInfo = null; drawUpdate(); return u; }
   if (u) updateInfo = u;
   if (manual) {
     if (!u) flash(t('Impossible de vérifier les mises à jour'));
@@ -1183,6 +1185,20 @@ $('#updateBar')?.addEventListener('click', async (e) => {
   drawUpdate();
 });
 $('#updateBtn')?.addEventListener('click', () => checkUpdate(true));
+
+// ---------- Support : e-mail prérempli (version, plateforme, langue) ----------
+const SUPPORT_EMAIL = 'deadlockstatssupport@gmail.com';
+$('#supportAddr').textContent = SUPPORT_EMAIL;
+function supportMailto(info = {}) {
+  const lines = [t('Décris ton problème ou ta question ici :'), '', '', '', '---',
+    `Deadlock Stats ${info.version || ''}`.trim(), `${t('Plateforme')} : ${info.platform || '?'}`, `${t('Langue')} : ${LANG}`];
+  return `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(t('Support Deadlock Stats'))}&body=${encodeURIComponent(lines.join('\n'))}`;
+}
+$('#supportBtn').addEventListener('click', async () => {
+  const info = (await dl.appInfo?.().catch(() => null)) || {};
+  const ok = await dl.openSupport(supportMailto(info));
+  if (!ok) flash(t('Écris-nous à {mail}', { mail: SUPPORT_EMAIL }));
+});
 
 $('#clearCacheBtn').addEventListener('click', async () => { await dl.clearCache(); flash(t('Cache vidé')); });
 $('#resetBtn').addEventListener('click', async () => {

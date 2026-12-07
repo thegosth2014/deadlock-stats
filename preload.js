@@ -30,4 +30,7 @@ contextBridge.exposeInMainWorld('dl', {
   // Mises à jour
   checkUpdate: () => ipcRenderer.invoke('update:check'),
   openUpdate: (url) => ipcRenderer.invoke('update:open', url),
+  // Support : version de l'appli et ouverture de l'e-mail prérempli
+  appInfo: () => ipcRenderer.invoke('app:info'),
+  openSupport: (mailto) => ipcRenderer.invoke('support:open', mailto),
 });

@@ -324,4 +324,11 @@
   "Zone de notification (barre des tâches)": "Infobereich (Taskleiste)",
   "Zoom — portraits adverses": "Zoom — Gegnerporträts",
   "Zoom — portraits alliés": "Zoom — Verbündetenporträts",
+  "Aide et contact": "Hilfe und Kontakt",
+  "Un bug, une question, une idée ? Écris-nous : on répond par e-mail sous quelques jours.": "Ein Fehler, eine Frage, eine Idee? Schreib uns: Wir antworten innerhalb weniger Tage per E-Mail.",
+  "Contacter le support": "Support kontaktieren",
+  "Décris ton problème ou ta question ici :": "Beschreibe hier dein Problem oder deine Frage:",
+  "Plateforme": "Plattform",
+  "Support Deadlock Stats": "Deadlock Stats Support",
+  "Écris-nous à {mail}": "Schreib uns an {mail}",
 });

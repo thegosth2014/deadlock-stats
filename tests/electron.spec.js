@@ -102,6 +102,21 @@ test.describe('Overlay — version Microsoft Store', () => {
   });
 });
 
+test.describe('Overlay — support', () => {
+  test('« Contacter le support » ouvre un e-mail prérempli vers l\'adresse du support, et rien d\'autre', async () => {
+    const { app, page } = state;
+    await page.locator('[data-tab="settings"]').click();
+    await expect(page.locator('#supportAddr')).toHaveText('deadlockstatssupport@gmail.com');
+    await page.locator('#supportBtn').click();
+    await expect.poll(() => app.evaluate(() => global.__openedUrl || '')).toContain('mailto:deadlockstatssupport@gmail.com?');
+    const url = decodeURIComponent(await app.evaluate(() => global.__openedUrl));
+    expect(url).toContain('Deadlock Stats ' + require('../package.json').version);
+    expect(url).toContain('Plateforme : Windows');
+    expect(await page.evaluate(() => window.dl.openSupport('mailto:autre@example.com?subject=x'))).toBe(false);
+    expect(await page.evaluate(() => window.dl.openSupport('https://example.com/'))).toBe(false);
+  });
+});
+
 test.describe('Overlay — fermeture', () => {
   // Bug corrigé : fenêtre fermée pendant une animation → « Object has been destroyed » en boucle
   test('fenêtre détruite pendant le fondu : aucune erreur, ni de l\'animation ni de la détection du jeu', async () => {

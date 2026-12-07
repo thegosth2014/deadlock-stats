@@ -324,4 +324,11 @@
   "Zone de notification (barre des tâches)": "Notification area (taskbar)",
   "Zoom — portraits adverses": "Zoom — enemy portraits",
   "Zoom — portraits alliés": "Zoom — ally portraits",
+  "Aide et contact": "Help and contact",
+  "Un bug, une question, une idée ? Écris-nous : on répond par e-mail sous quelques jours.": "A bug, a question, an idea? Write to us: we reply by email within a few days.",
+  "Contacter le support": "Contact support",
+  "Décris ton problème ou ta question ici :": "Describe your problem or question here:",
+  "Plateforme": "Platform",
+  "Support Deadlock Stats": "Deadlock Stats support",
+  "Écris-nous à {mail}": "Write to us at {mail}",
 });

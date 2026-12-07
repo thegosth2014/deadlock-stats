@@ -455,6 +455,16 @@ ipcMain.handle('update:open', (_e, url) => {
   return true;
 });
 
+// Support : seul un e-mail vers l'adresse du support peut être ouvert
+const SUPPORT_MAILTO = 'mailto:deadlockstatssupport@gmail.com?';
+ipcMain.handle('app:info', () => ({ version: app.getVersion(), platform: FROM_STORE ? 'Windows (Microsoft Store)' : 'Windows' }));
+ipcMain.handle('support:open', (_e, url) => {
+  if (typeof url !== 'string' || !url.startsWith(SUPPORT_MAILTO) || url.length > 4000 || /[\s"'<>]/.test(url)) return false;
+  if (process.env.DEADSTATS_NO_EXTERNAL) global.__openedUrl = url; // tests : pas de client mail
+  else shell.openExternal(url);
+  return true;
+});
+
 ipcMain.handle('cache:clear', () => {
   cache.clear();
   fs.promises.unlink(diskCacheFile()).catch(() => {});
