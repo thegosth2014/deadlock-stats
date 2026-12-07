@@ -274,3 +274,52 @@ test.describe('Appli Android — fiche des items', () => {
   });
   defineItemTests(() => state);
 });
+
+test.describe('Mesure d\'audience (GoatCounter)', () => {
+  // Exécute web/stats.js avec une fausse page, et renvoie l'adresse du pixel (ou null si rien n'est compté)
+  const runStats = (page, { host = 'thegosth2014.github.io', dnt = null, app = false, referrer = '' } = {}) =>
+    page.evaluate(({ code, host, dnt, app, referrer }) => {
+      let sent = null;
+      class FakeImage { set src(v) { sent = v; } }
+      const fake = {
+        location: { hostname: host, host, pathname: '/deadlock-stats/' },
+        navigator: { doNotTrack: dnt },
+        document: { referrer, title: 'Deadlock Stats', body: { classList: { contains: (c) => app && c === 'app' } } },
+        screen: { width: 1920, height: 1080 },
+        window: { devicePixelRatio: 1 },
+      };
+      new Function('location', 'navigator', 'document', 'screen', 'window', 'Image', code)(
+        fake.location, fake.navigator, fake.document, fake.screen, fake.window, FakeImage);
+      return sent;
+    }, { code: fs.readFileSync(path.join(BASE, 'site', 'stats.js'), 'utf8'), host, dnt, app, referrer });
+
+  test('site : un pixel par page vue, sans cookie, avec page, écran et site d\'origine', async ({ page }) => {
+    await open(page, 'site');
+    await expect(page.locator('script[src="stats.js"]')).toHaveCount(1);
+    const url = new URL(await runStats(page, { referrer: 'https://www.google.com/' }));
+    expect(url.origin + url.pathname).toBe('https://deadlock-stats.goatcounter.com/count');
+    expect(url.searchParams.get('p')).toBe('/deadlock-stats/');
+    expect(url.searchParams.get('s')).toBe('1920,1080,1');
+    expect(url.searchParams.get('r')).toBe('https://www.google.com/');
+  });
+
+  test('rien n\'est compté : Do Not Track, hors du site publié (tests, aperçu), ou dans l\'appli', async ({ page }) => {
+    await open(page, 'site');
+    expect(await runStats(page, { dnt: '1' })).toBeNull();
+    expect(await runStats(page, { host: '127.0.0.1' })).toBeNull();
+    expect(await runStats(page, { app: true })).toBeNull();
+  });
+
+  test('appli Android : pas de mesure d\'audience du tout', async ({ page }) => {
+    await open(page, 'app');
+    await expect(page.locator('script[src="stats.js"]')).toHaveCount(0);
+  });
+
+  test('site en local : aucune requête vers GoatCounter', async ({ page }) => {
+    const hits = [];
+    page.on('request', (r) => { if (r.url().includes('goatcounter')) hits.push(r.url()); });
+    await open(page, 'site');
+    await page.waitForTimeout(500);
+    expect(hits).toEqual([]);
+  });
+});

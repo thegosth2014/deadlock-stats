@@ -132,15 +132,15 @@ html = replaceOnce(html, '<title>Deadlock Stats</title>',
   `<title>${attr(TITLE)}</title>\n  <link rel="icon" href="icon-64.png" />\n  <link rel="apple-touch-icon" href="icon-192.png" />\n  <link rel="manifest" href="manifest.webmanifest" />\n  <meta name="apple-mobile-web-app-capable" content="yes" />\n  <meta name="apple-mobile-web-app-title" content="Deadlock Stats" />`);
 html = replaceOnce(html, '<link rel="stylesheet" href="styles.css" />',
   '<link rel="stylesheet" href="styles.css" />\n  <link rel="stylesheet" href="web.css" />');
-html = replaceOnce(html, '<body>', `<body class="web" data-version="${pkg.version}">\n` +fill(read('web/top.html')));
+html = replaceOnce(html, '<body>', `<body class="web" data-version="${pkg.version}">\n` + fill(read('web/top.html')));
 html = replaceOnce(html, '<script src="app.js"></script>',
-  fill(read('web/bottom.html')) + '\n  <script src="dl-web.js"></script>\n  <script src="app.js"></script>\n  <script src="pwa.js"></script>');
+  fill(read('web/bottom.html')) + '\n  <script src="dl-web.js"></script>\n  <script src="app.js"></script>\n  <script src="pwa.js"></script>\n  <script src="stats.js"></script>');
 fs.writeFileSync(path.join(out, 'index.html'), html);
 
 for (const [from, to] of [
   ['renderer/app.js', 'app.js'], ['renderer/styles.css', 'styles.css'], ['renderer/i18n.js', 'i18n.js'],
   ['web/dl-web.js', 'dl-web.js'], ['web/web.css', 'web.css'], ['web/overlay.png', 'overlay.png'],
-  ['assets/icon-64.png', 'icon-64.png'], ['assets/icon-256.png', 'icon-256.png'], ['web/pwa.js', 'pwa.js'], ['web/confidentialite.html', 'confidentialite.html'],
+  ['assets/icon-64.png', 'icon-64.png'], ['assets/icon-256.png', 'icon-256.png'], ['web/pwa.js', 'pwa.js'], ['web/stats.js', 'stats.js'], ['web/confidentialite.html', 'confidentialite.html'],
   ['assets/mobile/icon-192.png', 'icon-192.png'], ['assets/mobile/icon-512.png', 'icon-512.png'],
   ['assets/mobile/icon-maskable-512.png', 'icon-maskable-512.png'],
 ]) fs.copyFileSync(path.join(root, from), path.join(out, to));
@@ -159,7 +159,7 @@ fs.writeFileSync(path.join(out, 'manifest.webmanifest'), JSON.stringify({
   ],
 }, null, 2));
 // Nom du cache = empreinte des fichiers : chaque nouvelle version du site remplace l'ancien cache
-const SHELL = ['index.html', 'app.js', 'i18n.js', 'styles.css', 'web.css', 'dl-web.js', 'pwa.js', 'icon-64.png', 'icon-192.png', 'manifest.webmanifest',
+const SHELL = ['index.html', 'app.js', 'i18n.js', 'styles.css', 'web.css', 'dl-web.js', 'pwa.js', 'stats.js', 'icon-64.png', 'icon-192.png', 'manifest.webmanifest',
   ...fs.readdirSync(path.join(out, 'lang')).map((f) => 'lang/' + f)];
 const hash = require('crypto').createHash('sha256');
 for (const f of SHELL) hash.update(fs.readFileSync(path.join(out, f)));
