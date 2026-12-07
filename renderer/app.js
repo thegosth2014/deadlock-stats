@@ -1164,6 +1164,8 @@ async function checkUpdate(manual = false) {
   if (!dl.checkUpdate) return null;
   let u = null;
   try { u = await dl.checkUpdate(); } catch { u = null; }
+  // Installée depuis le Microsoft Store : mises à jour automatiques, pas de bandeau ni de bouton
+  if (u?.store) { $('#updateBtn')?.remove(); updateInfo = null; drawUpdate(); return u; }
   if (u) updateInfo = u;
   if (manual) {
     if (!u) flash(t('Impossible de vérifier les mises à jour'));

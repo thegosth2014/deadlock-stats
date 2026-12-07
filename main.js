@@ -416,7 +416,11 @@ function newerThan(a, b) {
 }
 const isRepoUrl = (u) => typeof u === 'string' && u.startsWith(REPO_URL) && !/[\s"'<>]/.test(u);
 
+// Version Microsoft Store : c'est le Store qui installe les mises à jour, on ne propose rien
+const FROM_STORE = !!process.windowsStore || process.env.DEADSTATS_STORE === '1';
+
 ipcMain.handle('update:check', async () => {
+  if (FROM_STORE) return { store: true };
   try {
     const res = await fetch(UPDATE_URL, {
       headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Deadlock-Stats' },
@@ -445,7 +449,7 @@ ipcMain.handle('update:check', async () => {
 });
 
 ipcMain.handle('update:open', (_e, url) => {
-  if (!isRepoUrl(url)) return false;
+  if (FROM_STORE || !isRepoUrl(url)) return false;
   if (process.env.DEADSTATS_NO_EXTERNAL) global.__openedUrl = url; // tests : pas de navigateur
   else shell.openExternal(url);
   return true;

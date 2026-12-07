@@ -1,7 +1,7 @@
 // Tests e2e de l'overlay (appli Electron), avec l'API simulée sur un serveur local
 // et des réglages isolés : l'overlay que tu utilises au quotidien n'est pas touché.
 'use strict';
-const { test, _electron } = require('@playwright/test');
+const { test, expect, _electron } = require('@playwright/test');
 const http = require('http');
 const fs = require('fs');
 const os = require('os');
@@ -42,12 +42,12 @@ async function quit(app) {
 }
 
 let state = {};
-async function launch(userData) {
+async function launch(userData, extraEnv = {}) {
   const app = await _electron.launch({
     args: [ROOT],
     env: {
       ...process.env, DEADSTATS_API_URL: apiUrl, DEADSTATS_USER_DATA: userData,
-      DEADSTATS_UPDATE_URL: apiUrl + '/gh/latest', DEADSTATS_NO_EXTERNAL: '1',
+      DEADSTATS_UPDATE_URL: apiUrl + '/gh/latest', DEADSTATS_NO_EXTERNAL: '1', ...extraEnv,
     },
   });
   const page = await app.firstWindow();
@@ -64,9 +64,9 @@ test.beforeEach(async () => {
     uiLanguage: 'fr', autoAccount: false, autoShowOnGame: false, autoRecap: false, startHidden: false, screenRead: false,
   }));
   state = { userData, ...(await launch(userData)) };
-  state.restart = async () => {
+  state.restart = async (extraEnv) => {
     await quit(state.app);
-    Object.assign(state, await launch(userData));
+    Object.assign(state, await launch(userData, extraEnv));
   };
 });
 test.afterEach(async () => {
@@ -85,6 +85,21 @@ test.describe('Overlay — fiche des items', () => {
 
 test.describe('Overlay — mise à jour', () => {
   defineUpdateTests(() => state, (r) => { ghRelease = r; });
+});
+
+test.describe('Overlay — version Microsoft Store', () => {
+  test('le Store gère les mises à jour : ni bandeau ni bouton, même si GitHub a une version plus récente', async () => {
+    const next = require('../package.json').version.split('.').map((n, i) => Number(n) + (i === 2 ? 1 : 0)).join('.');
+    ghRelease = { status: 200, body: { tag_name: 'v' + next, draft: false, prerelease: false,
+      html_url: 'https://github.com/thegosth2014/deadlock-stats/releases/tag/v' + next, assets: [] } };
+    await state.restart({ DEADSTATS_STORE: '1' });
+    const { page } = state;
+    expect(await page.evaluate(() => window.dl.checkUpdate())).toEqual({ store: true });
+    await page.locator('[data-tab="settings"]').click();
+    await expect(page.locator('#updateBtn')).toHaveCount(0);
+    await expect(page.locator('#updateBar')).toBeHidden();
+    expect(await page.evaluate(() => window.dl.openUpdate('https://github.com/thegosth2014/deadlock-stats/releases/latest'))).toBe(false);
+  });
 });
 
 test.describe('Overlay — fermeture', () => {

@@ -57,6 +57,17 @@ async function main() {
   await shot(full(512, 0.86), 512, 512, out('assets/mobile/play-icon-512.png'), false);
   await shot(feature(), 1024, 500, out('assets/mobile/play-feature-1024x500.png'), false);
 
+  // Microsoft Store (paquet MSIX d'electron-builder : build/appx/). Fond transparent, la couleur
+  // de la tuile vient de « backgroundColor » dans package.json.
+  const tile = (w, h, k) => `<div style="width:${w}px;height:${h}px;display:flex;align-items:center;justify-content:center">${round(Math.round(Math.min(w, h) * k))}</div>`;
+  for (const [name, w, h, k] of [
+    ['StoreLogo', 50, 50, 1], ['Square44x44Logo', 44, 44, 1], ['SmallTile', 71, 71, 0.8],
+    ['Square150x150Logo', 150, 150, 0.66], ['LargeTile', 310, 310, 0.66], ['Wide310x150Logo', 310, 150, 0.66],
+  ]) {
+    await shot(tile(w, h, k), w, h, out(`build/appx/${name}.png`));
+    await shot(tile(w * 2, h * 2, k), w * 2, h * 2, out(`build/appx/${name}.scale-200.png`));
+  }
+
   // Icônes Android (si le projet android/ existe)
   const res = out('android/app/src/main/res');
   if (fs.existsSync(res)) {

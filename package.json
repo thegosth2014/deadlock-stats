@@ -15,7 +15,8 @@
     "test": "playwright test",
     "build:app": "node build-web.js --app",
     "android": "node tools/android-build.js",
-    "icons": "node tools/make-icons.js"
+    "icons": "node tools/make-icons.js",
+    "store": "node tools/store-build.js"
   },
   "build": {
     "appId": "local.deadlock.overlay",
@@ -50,6 +51,18 @@
       ],
       "language": "1036",
       "artifactName": "Deadlock-Stats-Setup-${version}.exe"
+    },
+    "appx": {
+      "applicationId": "DeadlockStats",
+      "displayName": "Deadlock Stats",
+      "backgroundColor": "#0d1a20",
+      "languages": [
+        "fr-FR",
+        "en-GB",
+        "de-DE"
+      ],
+      "artifactName": "Deadlock-Stats-${version}.${ext}",
+      "showNameOnTiles": false
     }
   },
   "devDependencies": {

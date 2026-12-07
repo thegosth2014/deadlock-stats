@@ -1,0 +1,37 @@
+# Construit le paquet Microsoft Store (MSIX / .appx) avec l'identité de store/microsoft-store.json.
+# Le Store re-signe le paquet lui-même : aucun certificat n'est nécessaire.
+# Lancement : à la main (Actions > Microsoft Store > Run workflow) ou en poussant un tag vX.Y.Z.
+# Résultat : artefact « microsoft-store » à télécharger puis à envoyer dans Partner Center.
+name: Microsoft Store
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  appx:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Installer les dépendances
+        run: npm ci
+
+      - name: Construire le paquet Store
+        run: npm run store
+
+      - name: Garder le paquet
+        uses: actions/upload-artifact@v4
+        with:
+          name: microsoft-store
+          path: dist/*.appx
+          if-no-files-found: error
