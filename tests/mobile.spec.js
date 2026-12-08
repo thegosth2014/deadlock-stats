@@ -194,6 +194,15 @@ test.describe('Site installable (PWA)', () => {
     expect(() => build('bad', { DEADSTATS_PLAY_URL: 'javascript:alert(1)' })).toThrow();
   });
 
+  test('section Windows : bouton Microsoft Store (fiche Lockstats) à côté du téléchargement', async ({ page }) => {
+    await open(page, 'site');
+    const store = page.locator('#appli #storeLink');
+    await expect(store).toHaveText('Obtenir sur le Microsoft Store');
+    expect(await store.getAttribute('href')).toBe('https://apps.microsoft.com/detail/9NH2LC4JJFN2');
+    expect(await store.getAttribute('rel')).toContain('noopener');
+    await expect(page.locator('#appli')).toContainText("l'appli s'appelle Lockstats");
+  });
+
   test('site sur téléphone : rien ne déborde sur le côté', async ({ page }) => {
     await open(page, 'site');
     expect(await noSideScroll(page)).toBe(true);

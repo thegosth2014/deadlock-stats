@@ -292,6 +292,8 @@
   "Télécharger": "Download",
   "Télécharger l'APK Android": "Download the Android APK",
   "Télécharger pour Windows": "Download for Windows",
+  "Obtenir sur le Microsoft Store": "Get it from Microsoft Store",
+  "Sur le Microsoft Store, l'appli s'appelle Lockstats : installation sans alerte Windows et mises à jour automatiques.": "On the Microsoft Store the app is called Lockstats: no Windows warning when installing, and automatic updates.",
   "Temps de jeu": "Play time",
   "Tester": "Test",
   "Tier {n}": "Tier {n}",
