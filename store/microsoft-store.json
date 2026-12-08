@@ -2,5 +2,7 @@
   "_comment": "Valeurs de Partner Center (Produit > Gestion des produits > Identité du produit). Pas secrètes. Vides = paquet de test local.",
   "identityName": "RoryTokisaky.DeadlockStats",
   "publisher": "CN=1CA487A7-BFB2-48D6-958F-A7856EA1661E",
-  "publisherDisplayName": "RoryTokisaky"
+  "publisherDisplayName": "RoryTokisaky",
+  "displayName": "Lockstats",
+  "_displayName": "Nom réservé dans Partner Center (le Store refuse « Deadlock » dans le nom). Le site, le .exe et l appli Android gardent « Deadlock Stats »."
 }

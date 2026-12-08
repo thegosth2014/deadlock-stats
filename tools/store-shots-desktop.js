@@ -1,4 +1,5 @@
 // Captures d'écran pour la fiche Microsoft Store (1920 × 1080), en français, anglais et allemand.
+// Sur le Store, l'appli s'appelle « Lockstats » : les captures montrent ce nom.
 // L'overlay Windows est lancé avec les vraies données de deadlock-api.com, puis chaque capture est
 // posée sur un fond aux couleurs de l'appli avec une phrase de présentation.
 //   node tools/store-shots-desktop.js   → assets/store-windows/<langue>/*.png
@@ -33,7 +34,7 @@ async function captureApp(lang, dir) {
     uiLanguage: lang, autoAccount: false, autoShowOnGame: false, autoRecap: false, startHidden: false,
     screenRead: false, animations: false, opacity: 1, bounds: { x: 40, y: 40, width: 520, height: 900 },
   }));
-  const app = await _electron.launch({ args: [ROOT], env: { ...process.env, DEADSTATS_USER_DATA: userData, DEADSTATS_NO_EXTERNAL: '1' } });
+  const app = await _electron.launch({ args: [ROOT], env: { ...process.env, DEADSTATS_USER_DATA: userData, DEADSTATS_NO_EXTERNAL: '1', DEADSTATS_STORE: '1' } }); // version Store : nom « Lockstats »
   const page = await app.firstWindow();
   await page.locator('#searchInput').waitFor();
   const shots = {};
@@ -75,7 +76,7 @@ async function compose(browser, lang, shots, dir) {
         radial-gradient(900px 520px at 85% -80px, rgba(57,197,187,.30), transparent 70%),
         radial-gradient(700px 420px at -5% 110%, rgba(225,40,133,.20), transparent 70%), #091115">
         <div style="flex:1">
-          <div style="font-size:30px;font-weight:800;letter-spacing:3px">DEADLOCK<span style="color:${TEAL}">STATS</span></div>
+          <div style="font-size:30px;font-weight:800;letter-spacing:3px">LOCK<span style="color:${TEAL}">STATS</span></div>
           <div style="font-size:76px;font-weight:800;line-height:1.05;margin-top:36px">${title}</div>
           <div style="font-size:34px;color:#b9c4c8;margin-top:28px;line-height:1.35">${sub}</div>
         </div>

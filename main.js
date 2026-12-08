@@ -457,7 +457,9 @@ ipcMain.handle('update:open', (_e, url) => {
 
 // Support : seul un e-mail vers l'adresse du support peut être ouvert
 const SUPPORT_MAILTO = 'mailto:deadlockstatssupport@gmail.com?';
-ipcMain.handle('app:info', () => ({ version: app.getVersion(), platform: FROM_STORE ? 'Windows (Microsoft Store)' : 'Windows' }));
+// Sur le Microsoft Store, l'appli s'appelle « Lockstats » (le Store refuse le nom d'un autre jeu dans le titre)
+const STORE_NAME = 'Lockstats';
+ipcMain.handle('app:info', () => ({ version: app.getVersion(), platform: FROM_STORE ? 'Windows (Microsoft Store)' : 'Windows', name: FROM_STORE ? STORE_NAME : 'Deadlock Stats' }));
 ipcMain.handle('support:open', (_e, url) => {
   if (typeof url !== 'string' || !url.startsWith(SUPPORT_MAILTO) || url.length > 4000 || /[\s"'<>]/.test(url)) return false;
   if (process.env.DEADSTATS_NO_EXTERNAL) global.__openedUrl = url; // tests : pas de client mail

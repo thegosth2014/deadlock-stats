@@ -18,7 +18,9 @@ const cli = require.resolve('electron-builder/cli.js', { paths: [ROOT] });
 const args = [cli, '--win', 'appx', '--publish', 'never',
   `-c.appx.identityName=${identity.identityName}`,
   `-c.appx.publisher=${identity.publisher}`,
-  `-c.appx.publisherDisplayName=${identity.publisherDisplayName}`];
+  `-c.appx.publisherDisplayName=${identity.publisherDisplayName}`,
+  // Nom affiché par Windows et le Store : doit être un nom réservé dans Partner Center
+  ...(ready && id.displayName ? [`-c.appx.displayName=${id.displayName}`] : [])];
 const r = spawnSync(process.execPath, args, { cwd: ROOT, stdio: 'inherit' });
 if (r.status !== 0) process.exit(r.status || 1);
 const version = require(path.join(ROOT, 'package.json')).version;

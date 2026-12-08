@@ -100,6 +100,17 @@ test.describe('Overlay — version Microsoft Store', () => {
     await expect(page.locator('#updateBar')).toBeHidden();
     expect(await page.evaluate(() => window.dl.openUpdate('https://github.com/thegosth2014/deadlock-stats/releases/latest'))).toBe(false);
   });
+
+  test('sur le Store, l\'appli s\'appelle « Lockstats » (Microsoft refuse « Deadlock » dans le nom)', async () => {
+    await state.restart({ DEADSTATS_STORE: '1' });
+    const { page } = state;
+    await expect(page.locator('.titlebar .logo')).toHaveText('LOCKSTATS');
+    await expect(page).toHaveTitle('Lockstats');
+  });
+
+  test('hors Store, le nom reste « Deadlock Stats »', async () => {
+    await expect(state.page.locator('.titlebar .logo')).toHaveText('DEADLOCKSTATS');
+  });
 });
 
 test.describe('Overlay — onglet Live', () => {

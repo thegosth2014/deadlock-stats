@@ -1246,12 +1246,22 @@ $('#updateBar')?.addEventListener('click', async (e) => {
 });
 $('#updateBtn')?.addEventListener('click', () => checkUpdate(true));
 
+// ---------- Nom de l'appli : « Lockstats » dans la version Microsoft Store ----------
+(async () => {
+  const info = (await dl.appInfo?.().catch(() => null)) || {};
+  if (info.name === 'Lockstats') {
+    const logo = document.querySelector('.titlebar .logo');
+    if (logo) logo.innerHTML = 'LOCK<b>STATS</b>';
+    document.title = 'Lockstats';
+  }
+})();
+
 // ---------- Support : e-mail prérempli (version, plateforme, langue) ----------
 const SUPPORT_EMAIL = 'deadlockstatssupport@gmail.com';
 $('#supportAddr').textContent = SUPPORT_EMAIL;
 function supportMailto(info = {}) {
   const lines = [t('Décris ton problème ou ta question ici :'), '', '', '', '---',
-    `Deadlock Stats ${info.version || ''}`.trim(), `${t('Plateforme')} : ${info.platform || '?'}`, `${t('Langue')} : ${LANG}`];
+    `${info.name || 'Deadlock Stats'} ${info.version || ''}`.trim(), `${t('Plateforme')} : ${info.platform || '?'}`, `${t('Langue')} : ${LANG}`];
   return `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(t('Support Deadlock Stats'))}&body=${encodeURIComponent(lines.join('\n'))}`;
 }
 $('#supportBtn').addEventListener('click', async () => {
