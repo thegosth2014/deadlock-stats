@@ -1,7 +1,7 @@
 {
   "name": "deadlock-overlay",
   "productName": "Deadlock Stats",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": "Overlay de stats Deadlock (profil joueur, tier list des héros, builds) basé sur deadlock-api.com",
   "author": "thegosth2014",
   "license": "MIT",
@@ -28,6 +28,7 @@
       "main.js",
       "preload.js",
       "vision.js",
+      "gamelog.js",
       "calibrate-preload.js",
       "renderer/**",
       "assets/**",

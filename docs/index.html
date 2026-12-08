@@ -16,7 +16,7 @@
   <meta property="og:image" content="https://thegosth2014.github.io/deadlock-stats/overlay.png" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="theme-color" content="#39c5bb" />
-  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","name":"Deadlock Stats","url":"https://thegosth2014.github.io/deadlock-stats/","inLanguage":"fr","description":"Deadlock Stats : profil et historique complet de n'importe quel joueur Deadlock, tier list des héros (winrate, pickrate, KDA), meilleurs builds et conseiller de build contre l'équipe adverse. Gratuit, sur le web et en overlay Windows."},{"@type":"SoftwareApplication","name":"Deadlock Stats","operatingSystem":"Windows 10, Windows 11, Android","applicationCategory":"GameApplication","softwareVersion":"0.3.2","url":"https://thegosth2014.github.io/deadlock-stats/","downloadUrl":"https://github.com/thegosth2014/deadlock-stats/releases/latest/download/Deadlock-Stats-Setup-0.3.2.exe","offers":{"@type":"Offer","price":"0","priceCurrency":"EUR"},"description":"Overlay de stats pour le jeu Deadlock : profils, tier list des héros, builds et build conseillé selon les adversaires."}]}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","name":"Deadlock Stats","url":"https://thegosth2014.github.io/deadlock-stats/","inLanguage":"fr","description":"Deadlock Stats : profil et historique complet de n'importe quel joueur Deadlock, tier list des héros (winrate, pickrate, KDA), meilleurs builds et conseiller de build contre l'équipe adverse. Gratuit, sur le web et en overlay Windows."},{"@type":"SoftwareApplication","name":"Deadlock Stats","operatingSystem":"Windows 10, Windows 11, Android","applicationCategory":"GameApplication","softwareVersion":"0.3.3","url":"https://thegosth2014.github.io/deadlock-stats/","downloadUrl":"https://github.com/thegosth2014/deadlock-stats/releases/latest/download/Deadlock-Stats-Setup-0.3.3.exe","offers":{"@type":"Offer","price":"0","priceCurrency":"EUR"},"description":"Overlay de stats pour le jeu Deadlock : profils, tier list des héros, builds et build conseillé selon les adversaires."}]}</script>
   <meta http-equiv="Content-Security-Policy"
         content="default-src 'self'; img-src 'self' https: data:; style-src 'self' 'unsafe-inline'; connect-src https://api.deadlock-api.com; script-src 'self'" />
   <title>Deadlock Stats : stats, tier list des héros et builds Deadlock</title>
@@ -28,7 +28,7 @@
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="web.css" />
 </head>
-<body class="web" data-version="0.3.2">
+<body class="web" data-version="0.3.3">
   <header class="site-top">
     <a class="site-logo" href="#outils">DEADLOCK<b>STATS</b></a>
     <nav class="site-nav">
@@ -36,7 +36,7 @@
       <a href="#telephone">Sur téléphone</a>
       <a href="#appli">L'appli Windows</a>
       <select id="siteLang" class="site-lang" data-lang-select="site" aria-label="Langue" title="Langue"></select>
-      <a class="site-cta" href="https://github.com/thegosth2014/deadlock-stats/releases/latest/download/Deadlock-Stats-Setup-0.3.2.exe">Télécharger</a>
+      <a class="site-cta" href="https://github.com/thegosth2014/deadlock-stats/releases/latest/download/Deadlock-Stats-Setup-0.3.3.exe">Télécharger</a>
     </nav>
   </header>
 
@@ -135,6 +135,15 @@
           <label class="check"><input id="setAutoAccount" type="checkbox" /> Utiliser automatiquement le compte Steam de ce PC</label>
           <label class="check"><input id="setAutoShow" type="checkbox" /> Quand Deadlock démarre : afficher l'overlay et chercher ma partie</label>
           <label class="check"><input id="setAutoRecap" type="checkbox" /> À la fin d'une partie : ouvrir le récap des 12 joueurs</label>
+        </div>
+
+        <div class="card" data-desktop>
+          <h3>Suivi des parties en direct</h3>
+          <div class="muted small" style="margin-bottom:8px">
+            Deadlock Stats lit le journal que Deadlock écrit lui-même (option de lancement -condebug) pour connaître le numéro de ta partie : les 12 joueurs s'affichent dans l'onglet Live, et chaque partie terminée est ajoutée à ton historique. Rien n'est lu à l'écran ni dans la mémoire du jeu.
+          </div>
+          <label class="check"><input id="setLogTracking" type="checkbox" /> Activer le suivi des parties (ajoute -condebug à Deadlock)</label>
+          <div id="trackingStatus" class="small" style="margin:6px 0"></div>
         </div>
 
         <div class="card" data-desktop>
@@ -291,7 +300,7 @@
         toujours à portée de main entre deux parties.</p>
       <div class="phone-actions">
         <button type="button" class="site-cta big" id="pwaInstall" hidden>Installer l'appli</button>
-        <a class="site-cta big ghost" href="https://github.com/thegosth2014/deadlock-stats/releases/download/v0.3.2/Deadlock-Stats-0.3.2.apk">Télécharger l'APK Android</a>
+        <a class="site-cta big ghost" href="https://github.com/thegosth2014/deadlock-stats/releases/download/v0.3.3/Deadlock-Stats-0.3.3.apk">Télécharger l'APK Android</a>
       </div>
       <div class="site-meta">APK : Android 7 ou plus récent. Android te demandera d'autoriser l'installation depuis ton navigateur.</div>
       <div class="site-meta" id="phoneHint">Sur Android : menu ⋮ du navigateur puis « Installer l'application ». Sur iPhone : Partager puis « Sur l'écran d'accueil ».</div>
@@ -308,10 +317,10 @@
         <li><b>Ctrl+Shift+D</b> pour l'afficher ou le cacher, mode fantôme, icône près de l'horloge.</li>
       </ul>
       <div class="phone-actions win-actions">
-        <a class="site-cta big" href="https://github.com/thegosth2014/deadlock-stats/releases/latest/download/Deadlock-Stats-Setup-0.3.2.exe">Télécharger pour Windows</a>
+        <a class="site-cta big" href="https://github.com/thegosth2014/deadlock-stats/releases/latest/download/Deadlock-Stats-Setup-0.3.3.exe">Télécharger pour Windows</a>
         <a class="site-cta big ghost" id="storeLink" href="https://apps.microsoft.com/detail/9NH2LC4JJFN2" target="_blank" rel="noopener">Obtenir sur le Microsoft Store</a>
       </div>
-      <div class="site-meta"><span>Version 0.3.2 · 81 Mo</span> · <span>Windows 10 et 11 · rien n'est lu dans la mémoire du jeu</span></div>
+      <div class="site-meta"><span>Version 0.3.3 · 81 Mo</span> · <span>Windows 10 et 11 · rien n'est lu dans la mémoire du jeu</span></div>
       <div class="site-meta">Sur le Microsoft Store, l'appli s'appelle Lockstats : installation sans alerte Windows et mises à jour automatiques.</div>
     </div>
     <figure class="site-shot">

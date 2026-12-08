@@ -27,6 +27,14 @@ contextBridge.exposeInMainWorld('dl', {
   onGameState: (cb) => ipcRenderer.on('game:state', (_e, s) => cb(s)),
   onGameStarted: (cb) => ipcRenderer.on('game:started', () => cb()),
   onGameStopped: (cb) => ipcRenderer.on('game:stopped', () => cb()),
+  // Suivi des parties par le journal du jeu (-condebug)
+  trackingStatus: () => ipcRenderer.invoke('tracking:status'),
+  trackingSet: (on) => ipcRenderer.invoke('tracking:set', on),
+  trackingMatches: () => ipcRenderer.invoke('tracking:matches'),
+  livePlayers: (matchId) => ipcRenderer.invoke('live:players', matchId),
+  onTrackingChanged: (cb) => ipcRenderer.on('tracking:changed', (_e, s) => cb(s)),
+  onMatchLog: (cb) => ipcRenderer.on('match:log', (_e, ev) => cb(ev)),
+  onMatchIngested: (cb) => ipcRenderer.on('match:ingested', (_e, ev) => cb(ev)),
   // Mises à jour
   checkUpdate: () => ipcRenderer.invoke('update:check'),
   openUpdate: (url) => ipcRenderer.invoke('update:open', url),

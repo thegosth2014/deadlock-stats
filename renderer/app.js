@@ -677,6 +677,8 @@ async function loadLive(silent = false) {
   try {
     const active = await dl.get(`/v1/matches/active?account_id=${liveAccount}`);
     const match = active[0];
+    // Pas visible dans l'API : la partie de ce PC est peut-être connue par le journal du jeu
+    if (!match && logMatchActive() && liveAccount === myId()) return await loadLogLive(view, silent);
     if (!match) {
       view.innerHTML = `<div class="card">
         <div class="msg">${game.running && liveAccount === myId()
@@ -688,7 +690,56 @@ async function loadLive(silent = false) {
       view.querySelector('#lastMatchBtn').addEventListener('click', showLastMatch);
       return scheduleLive();
     }
+    await renderLiveMatch(view, match, t('Trouvée via l\'API · match {id}', { id: match.match_id }),
+      `${esc(liveModeLabel(match))} · ${esc(liveRegionLabel(match.region_mode_parsed))} · ${liveElapsed(match)}`);
+  } catch (err) { if (!silent) fail(view, err); }
+  scheduleLive();
+}
 
+// Partie trouvée dans le journal du jeu (-condebug) : l'API regarde le match en direct pour
+// donner les joueurs et leurs héros (la diffusion démarre 1 à 2 min après le début).
+let logMatch = null; // { id, state, playingSince, ended }
+const logMatchActive = () => !!logMatch && !logMatch.ended && game.running;
+const LOG_PHASES = {
+  pick: 'choix des héros', intro: 'présentation des équipes', loading: 'chargement de la carte',
+  pregame: 'avant le début', playing: 'partie en cours', postgame: 'fin de partie', end: 'fin de partie',
+};
+function logMatchHead(m) {
+  const parts = [t('Match {id}', { id: m.id })];
+  if (LOG_PHASES[m.state]) parts.push(t(LOG_PHASES[m.state]));
+  if (m.playingSince) parts.push(t('{t} de jeu', { t: dur(Math.max(0, (Date.now() - m.playingSince) / 1000)) }));
+  return esc(parts.join(' · '));
+}
+async function loadLogLive(view, silent) {
+  const m = logMatch;
+  if (!silent || !view.querySelector('.pl')) {
+    view.innerHTML = `<div class="card"><div class="msg">${t('🎮 Partie trouvée dans le journal du jeu.')}</div>
+      <div class="muted small">${logMatchHead(m)}</div>
+      <div class="muted small">${t('Chargement des joueurs : l\'API regarde ta partie en direct, ça peut prendre 1 à 2 minutes.')}</div></div>`;
+  }
+  const r = await dl.livePlayers(m.id);
+  if (logMatch?.id !== m.id) return;
+  const ready = (r.players || []).filter((p) => p.hero_id > 0);
+  if (!ready.length) {
+    view.innerHTML = `<div class="card"><div class="msg">${t('🎮 Partie trouvée dans le journal du jeu.')}</div>
+      <div class="muted small">${logMatchHead(m)}</div>
+      <div class="muted small">${r.error === 'rate'
+        ? t('L\'API a atteint sa limite (6 parties regardées par heure). Nouvel essai dans une minute.')
+        : t('Les joueurs ne sont pas encore visibles (choix des héros ou diffusion pas encore lancée). Nouvel essai dans une minute.')}</div></div>`;
+    clearTimeout(liveTimer);
+    liveTimer = setTimeout(() => loadLive(true), 60e3);
+    return;
+  }
+  await renderLiveMatch(view, { match_id: m.id, players: r.players.filter((p) => p.hero_id > 0) },
+    t('Trouvée via le journal du jeu · match {id}', { id: m.id }), logMatchHead(m));
+  // Héros connus pour de bon : la lecture de l'écran ne les remplace plus
+  if (r.players.some((p) => p.account_id === liveAccount)) detectedMatch = m.id;
+  scheduleLive();
+}
+
+// Les 2 équipes d'une partie en cours, avec les stats de chaque joueur, et le build conseillé
+async function renderLiveMatch(view, match, source, headHtml) {
+  {
     const players = match.players || [];
     const ids = players.map((p) => p.account_id);
     const [{ names, ranks }, heroStats] = await Promise.all([
@@ -708,7 +759,7 @@ async function loadLive(silent = false) {
       const list = players.filter((p) => p.team === team);
       return `<div class="card team-${team}">
         <div class="team-head"><span class="t">${team === 0 ? t('Ambre') : t('Saphir')}</span>
-          <span class="muted small">${t('{n} âmes', { n: souls(match[`net_worth_team_${team}`] || 0) })}</span></div>
+          ${match[`net_worth_team_${team}`] != null ? `<span class="muted small">${t('{n} âmes', { n: souls(match[`net_worth_team_${team}`] || 0) })}</span>` : ''}</div>
         ${list.map((p) => {
           const prof = names.get(p.account_id);
           const r = rankInfo(ranks.get(p.account_id));
@@ -734,7 +785,7 @@ async function loadLive(silent = false) {
 
     view.innerHTML = `
       <div class="muted small" style="margin-bottom:8px">
-        ${esc(liveModeLabel(match))} · ${esc(liveRegionLabel(match.region_mode_parsed))} · ${liveElapsed(match)}
+        ${headHtml}
         · ${t('mis à jour {time}', { time: new Date().toLocaleTimeString(LOCALE()) })}
       </div>
       ${teamBlock(0)}${teamBlock(1)}
@@ -754,10 +805,9 @@ async function loadLive(silent = false) {
         drawPicker();
         $('#autoTag').textContent = t('✔ Détecté automatiquement (match {id})', { id: match.match_id });
       }
-      showMatchAdvice(me.hero_id, foes, t('Trouvée via l\'API · match {id}', { id: match.match_id }));
+      showMatchAdvice(me.hero_id, foes, source);
     }
-  } catch (err) { if (!silent) fail(view, err); }
-  scheduleLive();
+  }
 }
 
 async function showLastMatch() {
@@ -1074,7 +1124,9 @@ function fillSettingsForm() {
   $('#setStartHidden').checked = !!S.startHidden;
   $('#setAnimations').checked = !!S.animations;
   $('#setScreenRead').checked = !!S.screenRead;
+  $('#setLogTracking').checked = !!S.logTracking;
   updateVisionStatus();
+  updateTrackingStatus();
   updateGameBadge();
   $('#setHideMode').value = S.hideMode;
   $('#setGhostOpacity').value = S.ghostOpacity;
@@ -1546,6 +1598,160 @@ dl.onGameStopped(() => {
 });
 dl.onNavTab((t) => openTab(t));
 
+// ---------- Fenêtre d'information (même habillage que la fiche d'un item) ----------
+let infoOpener = null;
+function closeInfo() {
+  const pop = $('#infoPop');
+  if (!pop) return;
+  pop.remove();
+  infoOpener?.focus?.();
+  infoOpener = null;
+}
+function openInfo(title, bodyHtml) {
+  closeInfo();
+  infoOpener = document.activeElement;
+  const pop = document.createElement('div');
+  pop.id = 'infoPop';
+  pop.className = 'ipop';
+  pop.innerHTML = `<div class="ipop-card info-card" role="dialog" aria-modal="true" aria-label="${esc(title)}" tabindex="-1">
+      <button class="ipop-close" type="button" aria-label="${esc(t('Fermer'))}">×</button>
+      <div class="ipop-head"><div class="ipop-name">${esc(title)}</div></div>
+      <div class="info-body">${bodyHtml}</div>
+      <div class="row tight" style="margin:12px 0 0"><button class="btn info-ok" type="button">${t('Compris')}</button></div>
+    </div>`;
+  pop.addEventListener('click', (e) => { if (e.target === pop || e.target.closest('.ipop-close, .info-ok')) closeInfo(); });
+  ($('.shell') || document.body).appendChild(pop);
+  pop.querySelector('.ipop-card').focus();
+}
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#infoPop')) { e.preventDefault(); closeInfo(); } });
+
+// ---------- Suivi des parties par le journal du jeu (-condebug) ----------
+function drawTrackingStatus(st) {
+  const el = $('#trackingStatus');
+  if (!el || !st) return;
+  $('#setLogTracking').checked = !!st.on;
+  const lines = [];
+  if (!st.steamFound) lines.push(`<span class="l">●</span> ${t('Steam introuvable sur ce PC.')}`);
+  else if (!st.account) lines.push(`<span class="l">●</span> ${t('Aucun compte Steam détecté (Steam est-il ouvert ?)')}`);
+  else if (st.pending === 'add') lines.push(`<span class="l">●</span> ${t('-condebug sera ajouté dès que Steam sera fermé.')}`);
+  else if (st.pending === 'remove') lines.push(`<span class="muted">●</span> ${t('-condebug sera retiré dès que Steam sera fermé.')}`);
+  else if (st.condebug === true) lines.push(`<span class="w">●</span> ${t('-condebug est dans les options de lancement de Deadlock.')}`);
+  else if (st.condebug === false) lines.push(`<span class="muted">○</span> ${t('-condebug n\'est pas dans les options de lancement de Deadlock.')}`);
+  if (st.on) {
+    if (st.match && !st.match.ended) lines.push(`<span class="w">●</span> ${t('Partie suivie : match {id}', { id: st.match.id })}`);
+    else if (st.logExists) lines.push(`<span class="w">●</span> ${t('Journal du jeu trouvé : en attente d\'une partie.')}`);
+    else lines.push(`<span class="muted">○</span> ${t('Journal du jeu pas encore créé : lance (ou relance) Deadlock.')}`);
+  }
+  el.innerHTML = lines.map((l) => `<div>${l}</div>`).join('');
+}
+async function updateTrackingStatus() {
+  if (dl.trackingStatus) drawTrackingStatus(await dl.trackingStatus().catch(() => null));
+}
+
+const TRACKING_INFO = {
+  added: 'C\'est fait : -condebug a été ajouté aux options de lancement de Deadlock dans Steam.',
+  present: '-condebug était déjà dans les options de lancement de Deadlock.',
+  pending: 'Steam est ouvert, et il réécrit ses réglages en se fermant. Ferme complètement Steam (clic droit sur son icône près de l\'horloge, puis Quitter) : Deadlock Stats ajoutera -condebug tout seul, puis tu pourras relancer Steam.',
+  'no-steam': 'Steam ou ton compte Steam est introuvable. Tu peux ajouter -condebug à la main : Steam, clic droit sur Deadlock, Propriétés, Options de lancement.',
+  error: 'Les réglages de Steam n\'ont pas pu être modifiés. Tu peux ajouter -condebug à la main : Steam, clic droit sur Deadlock, Propriétés, Options de lancement.',
+};
+$('#setLogTracking').addEventListener('change', async (e) => {
+  if (!dl.trackingSet) return;
+  const on = e.target.checked;
+  e.target.disabled = true;
+  try {
+    const { result, status } = await dl.trackingSet(on);
+    S.logTracking = on;
+    drawTrackingStatus(status);
+    if (on) {
+      openInfo(t('Suivi des parties en direct'), `
+        <p class="idesc">${t(TRACKING_INFO[result] || TRACKING_INFO.present)}</p>
+        <p class="idesc">${t('Avec -condebug, Deadlock écrit un journal texte (console.log) dans son dossier. Deadlock Stats n\'y lit que le numéro de ta partie et ses phases (choix des héros, début, fin). Rien n\'est lu dans la mémoire du jeu ni à l\'écran, et l\'option est prévue par le jeu : aucun risque pour ton compte.')}</p>
+        <p class="idesc">${t('Ce que ça change : pendant la partie, les 12 joueurs et leurs héros s\'affichent dans l\'onglet Live (1 à 2 minutes après le début). À la fin, la partie est ajoutée à ton historique, même si personne d\'autre ne l\'a envoyée à l\'API.')}</p>
+        <p class="idesc muted">${t('Le changement compte au prochain lancement de Deadlock. Pour l\'enlever : décoche cette case, ou retire -condebug dans Steam, clic droit sur Deadlock, Propriétés, Options de lancement.')}</p>`);
+    } else if (result === 'removed') flash(t('-condebug retiré des options de lancement de Deadlock'));
+    else if (result === 'pending') flash(t('-condebug sera retiré dès que Steam sera fermé.'));
+  } catch (err) { flash(errText(err), false); }
+  e.target.disabled = false;
+});
+dl.onTrackingChanged?.((st) => {
+  drawTrackingStatus(st);
+  if (st.condebug === true && st.on) toast(t('Steam fermé : -condebug a été ajouté aux options de lancement de Deadlock.'));
+});
+
+dl.onMatchLog?.((ev) => {
+  const prev = logMatch;
+  logMatch = ev.match || null;
+  if ($('#tab-settings').classList.contains('active')) updateTrackingStatus();
+  if (!logMatch || logMatch.ended || !game.running) return;
+  const me = myId();
+  // Nouvelle partie : on passe sur Live ; ensuite, on recharge quand les héros sont choisis
+  if (!prev || prev.id !== logMatch.id) {
+    detectedMatch = null;
+    showMatchWaiting(t('Partie trouvée dans le journal du jeu : chargement des joueurs…'));
+    goLive();
+  }
+  if (me && ['intro', 'pregame', 'playing'].includes(logMatch.state) && (!prev || prev.state !== logMatch.state)) {
+    liveAccount = me;
+    $('#liveInput').value = me;
+    loadLive(true);
+  }
+});
+
+// Partie terminée et récupérée par l'API : elle est dans l'historique, on ouvre son récap
+dl.onMatchIngested?.(({ matchId }) => {
+  const me = myId();
+  if (!me || !S.autoRecap || lastSeenMatch === matchId) return;
+  lastSeenMatch = matchId;
+  dl.show();
+  openTab('player');
+  navStack.length = 0;
+  navigate(() => renderPlayer(me));
+  navigate(() => renderMatch(matchId, me));
+});
+
+// ---------- Notice des nouveautés après une mise à jour ----------
+// Une entrée par version : textes en français, anglais et allemand (les autres langues prennent l'anglais).
+const CHANGELOG = [
+  { v: '0.3.3', items: [
+    { fr: 'Suivi des parties en direct (Paramètres) : avec l\'option -condebug, ajoutée pour toi dans Steam, ta partie est trouvée sans lire l\'écran. Les 12 joueurs s\'affichent dans l\'onglet Live et chaque partie terminée arrive dans ton historique.',
+      en: 'Live match tracking (Settings): with the -condebug option, added to Steam for you, your match is found without reading the screen. All 12 players show up in the Live tab and every finished match lands in your history.',
+      de: 'Live-Match-Verfolgung (Einstellungen): Mit der Startoption -condebug, die für dich in Steam eingetragen wird, wird dein Match ohne Bildschirmlesen gefunden. Alle 12 Spieler erscheinen im Live-Tab und jedes beendete Match landet in deiner Historie.' },
+    { fr: 'Après chaque mise à jour, cette notice résume les nouveautés.',
+      en: 'After each update, this notice sums up what\'s new.',
+      de: 'Nach jedem Update fasst dieser Hinweis die Neuerungen zusammen.' },
+  ] },
+  { v: '0.3.2', items: [
+    { fr: 'Détail d\'un match : clique sur un joueur pour voir tout son build, phase par phase.',
+      en: 'Match details: click a player to see their whole build, phase by phase.',
+      de: 'Match-Details: Klicke auf einen Spieler, um seinen kompletten Build Phase für Phase zu sehen.' },
+    { fr: 'Onglet Live : temps de jeu, mode Street Brawl et régions en clair.',
+      en: 'Live tab: play time, Street Brawl mode and readable regions.',
+      de: 'Live-Tab: Spielzeit, Street-Brawl-Modus und lesbare Regionen.' },
+  ] },
+];
+const cmpVersion = (a, b) => {
+  const pa = String(a).split('.').map(Number), pb = String(b).split('.').map(Number);
+  for (let i = 0; i < 3; i++) if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) - (pb[i] || 0);
+  return 0;
+};
+async function showWhatsNew() {
+  if (!dl.appInfo || !dl.trackingStatus) return; // appli Windows seulement
+  const info = (await dl.appInfo().catch(() => null)) || {};
+  const current = info.version;
+  if (!current) return;
+  const seen = S.lastSeenVersion;
+  if (seen !== current) await saveSetting({ lastSeenVersion: current });
+  // Première installation : pas de notice ; ensuite, les nouveautés de chaque version manquée
+  if (!seen || cmpVersion(current, seen) <= 0) return;
+  const lang = ['fr', 'en', 'de'].includes(LANG) ? LANG : 'en';
+  const missed = CHANGELOG.filter((c) => cmpVersion(c.v, seen) > 0 && cmpVersion(c.v, current) <= 0);
+  if (!missed.length) return;
+  openInfo(t('Nouveautés de la version {v}', { v: current }), missed.map((c) => `
+    <div class="isec"><div class="isec-name">${esc(t('Version {v}', { v: c.v }))}</div>
+      <ul class="changes">${c.items.map((it) => `<li>${esc(it[lang] || it.en)}</li>`).join('')}</ul></div>`).join(''));
+}
+
 // ---------- Démarrage ----------
 (async function init() {
   S = await dl.getSettings();
@@ -1575,4 +1781,11 @@ dl.onNavTab((t) => openTab(t));
   } catch (err) {
     fail($('#heroesView'), err);
   }
+  // Partie déjà suivie par le journal (appli relancée en pleine partie), puis notice des nouveautés
+  if (dl.trackingStatus) {
+    const st = await dl.trackingStatus().catch(() => null);
+    if (st?.match && !st.match.ended) logMatch = st.match;
+    if (logMatchActive() && myId()) { liveAccount = myId(); $('#liveInput').value = liveAccount; goLive(); loadLive(true); }
+  }
+  showWhatsNew();
 })();

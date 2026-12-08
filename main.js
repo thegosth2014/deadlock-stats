@@ -2,6 +2,7 @@ const { app, BrowserWindow, globalShortcut, ipcMain, screen, Tray, Menu, nativeI
 const { execFile } = require('child_process');
 const os = require('os');
 const vision = require('./vision');
+const gamelog = require('./gamelog');
 const fs = require('fs');
 const path = require('path');
 
@@ -47,6 +48,13 @@ const DEFAULTS = {
   startHidden: false,      // démarrer directement dans la zone de notification
   bounds: null,            // position/taille de la fenêtre
   skippedUpdate: '',       // version proposée que l'utilisateur a choisi d'ignorer
+  lastSeenVersion: '',     // dernière version dont la notice des nouveautés a été montrée
+  // Suivi des parties par le journal du jeu (-condebug)
+  logTracking: false,
+  condebugAdded: false,    // -condebug ajouté par Deadlock Stats (retiré si on désactive le suivi)
+  condebugPending: '',     // 'add' | 'remove' : à faire dès que Steam est fermé
+  pendingSalts: [],        // matchs terminés à faire récupérer par l'API { id, next, tries, at }
+  myMatches: [],           // derniers matchs vus dans le journal { id, at }
 };
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
 let settings = { ...DEFAULTS };
@@ -296,6 +304,7 @@ function regQuery(key, value) {
 }
 
 async function detectSteamAccount() {
+  if (process.env.DEADSTATS_STEAM_DIR) return accountFromLoginUsers(process.env.DEADSTATS_STEAM_DIR); // tests
   if (process.platform !== 'win32') return null;
   const active = await regQuery('HKCU\\Software\\Valve\\Steam\\ActiveProcess', 'ActiveUser');
   const id = active ? parseInt(active, 16) : 0;
@@ -303,6 +312,9 @@ async function detectSteamAccount() {
   // Steam fermé : on prend le dernier compte utilisé
   const steamPath = await regQuery('HKCU\\Software\\Valve\\Steam', 'SteamPath');
   if (!steamPath) return null;
+  return accountFromLoginUsers(steamPath);
+}
+function accountFromLoginUsers(steamPath) {
   try {
     const vdf = fs.readFileSync(path.join(steamPath, 'config', 'loginusers.vdf'), 'utf8');
     const blocks = [...vdf.matchAll(/"(\d{17})"\s*\{([^}]*)\}/g)];
@@ -313,6 +325,7 @@ async function detectSteamAccount() {
 }
 
 function isDeadlockRunning() {
+  if (process.env.DEADSTATS_GAME_RUNNING) return Promise.resolve(process.env.DEADSTATS_GAME_RUNNING === '1'); // tests
   return new Promise((resolve) => {
     if (process.platform !== 'win32') return resolve(false);
     execFile('tasklist', ['/FI', 'IMAGENAME eq deadlock.exe', '/FO', 'CSV', '/NH'], { windowsHide: true },
@@ -353,9 +366,222 @@ async function pollGame() {
   }
   firstPoll = false;
   if (!running && changed) clearTimeout(vstate.timer);
+  checkPendingCondebug();
 }
 
 ipcMain.handle('game:get', () => ({ ...game }));
+
+// ---------- Suivi des parties par le journal du jeu (-condebug) ----------
+// Avec l'option de lancement -condebug, Deadlock écrit un journal texte (console.log). On y lit
+// le numéro du match et les phases de la partie : rien d'autre, et jamais la mémoire du jeu.
+// Tests : DEADSTATS_STEAM_DIR (faux dossier Steam), DEADSTATS_STEAM_RUNNING (0/1).
+const track = { tail: null, tracker: gamelog.createTracker(), timer: null, logPath: null, steamDir: null };
+
+async function steamDir() {
+  if (process.env.DEADSTATS_STEAM_DIR) return process.env.DEADSTATS_STEAM_DIR;
+  if (track.steamDir) return track.steamDir;
+  const p = process.platform === 'win32' ? await regQuery('HKCU\\Software\\Valve\\Steam', 'SteamPath') : null;
+  track.steamDir = p ? path.normalize(p) : null;
+  return track.steamDir;
+}
+function isSteamRunning() {
+  if (process.env.DEADSTATS_STEAM_RUNNING) return Promise.resolve(process.env.DEADSTATS_STEAM_RUNNING === '1');
+  return new Promise((resolve) => {
+    if (process.platform !== 'win32') return resolve(false);
+    execFile('tasklist', ['/FI', 'IMAGENAME eq steam.exe', '/FO', 'CSV', '/NH'], { windowsHide: true },
+      (err, out) => resolve(!err && /steam\.exe/i.test(out)));
+  });
+}
+
+// État de -condebug dans les options de lancement de Deadlock pour le compte Steam de ce PC
+async function trackingStatus() {
+  const dir = await steamDir();
+  const account = game.account || await detectSteamAccount();
+  const st = { on: !!settings.logTracking, pending: settings.condebugPending, steamFound: !!dir, account: account || null };
+  if (dir) {
+    st.logPath = gamelog.consoleLogPath(dir);
+    st.logExists = fs.existsSync(st.logPath);
+  }
+  if (dir && account) {
+    try {
+      const opts = gamelog.getLaunchOptions(fs.readFileSync(gamelog.localConfigPath(dir, account), 'utf8'));
+      st.condebug = opts === null ? 'unknown' : gamelog.hasFlag(opts, gamelog.CONDEBUG);
+    } catch { st.condebug = 'unknown'; }
+  }
+  st.match = track.tracker.match;
+  return st;
+}
+
+// Ajoute ou retire -condebug. Steam réécrit ses réglages en se fermant : s'il est ouvert, on
+// attend qu'il soit fermé (vérifié à chaque tour de détection du jeu).
+async function applyCondebugNow(on) {
+  const dir = await steamDir();
+  const account = game.account || await detectSteamAccount();
+  if (!dir || !account) return 'no-steam';
+  if (await isSteamRunning()) { settings.condebugPending = on ? 'add' : 'remove'; saveSettings(); return 'pending'; }
+  try {
+    const r = gamelog.applyCondebug(gamelog.localConfigPath(dir, account), on);
+    if (!r.ok) return 'error';
+    settings.condebugPending = '';
+    if (on && r.changed) settings.condebugAdded = true;
+    if (!on) settings.condebugAdded = false;
+    saveSettings();
+    return r.changed ? (on ? 'added' : 'removed') : (on ? 'present' : 'absent');
+  } catch { return 'error'; }
+}
+
+async function checkPendingCondebug() {
+  if (!settings.condebugPending || await isSteamRunning()) return;
+  const result = await applyCondebugNow(settings.condebugPending === 'add');
+  if (win && (result === 'added' || result === 'removed')) win.webContents.send('tracking:changed', await trackingStatus());
+}
+
+ipcMain.handle('tracking:status', () => trackingStatus());
+ipcMain.handle('tracking:set', async (_e, on) => {
+  on = !!on;
+  settings.logTracking = on;
+  saveSettings();
+  let result = 'unchanged';
+  if (on) result = await applyCondebugNow(true);
+  else if (settings.condebugAdded || settings.condebugPending === 'add') result = await applyCondebugNow(false);
+  else if (settings.condebugPending) { settings.condebugPending = ''; saveSettings(); }
+  startTracking();
+  return { result, status: await trackingStatus() };
+});
+
+function sendMatch(ev) {
+  if (win) win.webContents.send('match:log', { type: ev.type, state: ev.state || null, match: ev.match });
+}
+
+function rememberMatch(id) {
+  if ((settings.myMatches || []).some((m) => m.id === id)) return;
+  settings.myMatches = [{ id, at: Date.now() }, ...(settings.myMatches || [])].slice(0, 50);
+  saveSettings();
+}
+// Partie terminée : premier essai 30 s après la fin (Steam met un peu de temps à préparer le match)
+const SALTS_DELAY = process.env.DEADSTATS_SALTS_DELAY ? Number(process.env.DEADSTATS_SALTS_DELAY) : 30e3;
+function queueSalts(id) {
+  const mine = (settings.myMatches || []).find((m) => m.id === id);
+  if (mine?.ingested || (settings.pendingSalts || []).some((p) => p.id === id)) return;
+  settings.pendingSalts = [...(settings.pendingSalts || []), { id, at: Date.now(), next: Date.now() + SALTS_DELAY, tries: 0 }];
+  saveSettings();
+  saltsTick();
+}
+
+async function trackTick() {
+  clearTimeout(track.timer);
+  if (!settings.logTracking) return;
+  const dir = await steamDir();
+  const logPath = process.env.DEADSTATS_CONSOLE_LOG || (dir && gamelog.consoleLogPath(dir));
+  if (logPath !== track.logPath) { track.logPath = logPath; track.tail = logPath ? gamelog.createTail(logPath) : null; }
+  const lines = track.tail ? track.tail.read() : null;
+  for (const line of lines || []) {
+    const ev = track.tracker.feed(line);
+    if (!ev) continue;
+    if (ev.type === 'created') rememberMatch(ev.matchId);
+    // Partie terminée : on fait récupérer le match par l'API pour qu'il arrive dans l'historique
+    if (ev.match?.ended && ev.type !== 'created') { rememberMatch(ev.match.id); queueSalts(ev.match.id); }
+    sendMatch(ev);
+  }
+  track.timer = setTimeout(trackTick, 2000);
+}
+function startTracking() {
+  clearTimeout(track.timer);
+  if (settings.logTracking) trackTick();
+}
+
+// ---------- Matchs terminés : récupération par l'API (pour l'historique) ----------
+// deadlock-api n'ajoute un match que si quelqu'un lui en donne les « salts ». On les lui fait
+// chercher auprès de Steam (3 demandes par heure et par adresse IP : on attend le délai demandé).
+let saltsTimer = null, saltsBusy = false;
+async function saltsTick() {
+  clearTimeout(saltsTimer);
+  if (saltsBusy) return;
+  const now = Date.now();
+  // Abandon au bout de 2 jours ou de 12 essais
+  settings.pendingSalts = (settings.pendingSalts || []).filter((p) => now - p.at < 2 * 86400e3 && p.tries < 12);
+  const due = settings.pendingSalts.filter((p) => p.next <= now).sort((a, b) => a.next - b.next)[0];
+  if (due) {
+    saltsBusy = true;
+    try { await fetchSalts(due); } finally { saltsBusy = false; }
+    saveSettings();
+  }
+  const next = Math.min(...(settings.pendingSalts || []).map((p) => p.next));
+  if (Number.isFinite(next)) saltsTimer = setTimeout(saltsTick, Math.max(5e3, Math.min(next - Date.now(), 3600e3)));
+}
+
+async function fetchSalts(p) {
+  p.tries++;
+  const done = () => {
+    settings.pendingSalts = settings.pendingSalts.filter((x) => x.id !== p.id);
+    const mine = (settings.myMatches || []).find((m) => m.id === p.id);
+    if (mine) mine.ingested = true;
+    if (win) win.webContents.send('match:ingested', { matchId: p.id });
+  };
+  try {
+    // L'API connaît peut-être déjà le match
+    const known = await fetch(`${API}/v1/matches/${p.id}/salts?disable_steam=true`, { headers: { Accept: 'application/json' } });
+    if (known.ok) return done();
+    const res = await fetch(`${API}/v1/matches/${p.id}/salts`, { headers: { Accept: 'application/json', 'User-Agent': 'Deadlock-Stats' } });
+    if (res.ok) {
+      const salts = await res.json();
+      // On les envoie aussi à l'API pour qu'elle les garde (c'est fait pour)
+      await fetch(`${API}/v1/matches/salts`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'User-Agent': 'Deadlock-Stats' },
+        body: JSON.stringify((Array.isArray(salts) ? salts : [salts]).map((s) => ({
+          match_id: s.match_id ?? p.id, cluster_id: s.cluster_id, metadata_salt: s.metadata_salt, replay_salt: s.replay_salt,
+        }))),
+      }).catch(() => {});
+      return done();
+    }
+    const wait = Number(res.headers.get('retry-after')) * 1000;
+    // Trop de demandes ou Steam occupé : on attend le délai donné ; sinon, 10 min
+    p.next = Date.now() + (wait > 0 ? Math.min(wait, 3600e3) + 5e3 : 10 * 60e3);
+  } catch {
+    p.next = Date.now() + 10 * 60e3;
+  }
+}
+
+// ---------- Joueurs de la partie en cours (l'API regarde le match en direct) ----------
+// 6 parties « regardées » par heure et par IP : un seul essai réussi par match suffit.
+const livePlayersCache = new Map(); // matchId -> { players, at } | Promise
+const LIVE_QUERY = 'SELECT "m_steamID", "m_iTeamNum", "m_PlayerDataGlobal__m_nHeroID" FROM CCitadelPlayerController';
+
+async function fetchLivePlayers(matchId) {
+  const url = `${API}/v1/matches/demo/live/query?match_id=${matchId}&query=${encodeURIComponent(LIVE_QUERY)}`;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 150e3); // la diffusion met parfois 1 à 2 min à démarrer
+  const players = new Map();
+  try {
+    const res = await fetch(url, { headers: { Accept: 'text/event-stream' }, signal: ctrl.signal });
+    if (res.status === 429) return { error: 'rate' };
+    if (!res.ok || !res.body) return { error: 'api' };
+    return await gamelog.readLivePlayers(res.body, players);
+  } catch {
+    return players.size ? { players: [...players.values()] } : { error: 'timeout' };
+  } finally {
+    clearTimeout(timer);
+    ctrl.abort();
+  }
+}
+
+ipcMain.handle('live:players', async (_e, matchId) => {
+  matchId = Number(matchId);
+  if (!Number.isSafeInteger(matchId) || matchId <= 0) return { error: 'invalid' };
+  const hit = livePlayersCache.get(matchId);
+  if (hit instanceof Promise) return hit;
+  // Liste complète (héros choisis) : gardée ; sinon on redemande au plus une fois par minute
+  if (hit && (hit.complete || Date.now() - hit.at < 60e3)) return hit;
+  const job = fetchLivePlayers(matchId).then((r) => {
+    const v = { ...r, at: Date.now(), complete: !!r.players?.length && r.players.every((p) => p.hero_id > 0) };
+    livePlayersCache.set(matchId, v);
+    if (livePlayersCache.size > 20) livePlayersCache.delete(livePlayersCache.keys().next().value);
+    return v;
+  });
+  livePlayersCache.set(matchId, job);
+  return job;
+});
+ipcMain.handle('tracking:matches', () => (settings.myMatches || []).slice(0, 50));
 ipcMain.on('win:show', () => showWindow());
 function registerHotkey(accel) {
   globalShortcut.unregisterAll();
@@ -780,6 +1006,8 @@ app.whenReady().then(() => {
   lowerPriority();
   setTimeout(lowerPriority, 3000); // les sous-processus (affichage, GPU) démarrent un peu après
   if (settings.screenRead) visionTick();
+  startTracking();
+  saltsTick();
   if (!registerHotkey(settings.hotkey)) {
     console.warn(`Impossible d'enregistrer le raccourci ${settings.hotkey}`);
   }

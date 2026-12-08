@@ -99,6 +99,21 @@ function respond(urlPath) {
       game_mode_parsed: 'KECitadelGameModeStreetBrawl', region_mode_parsed: 'se_asia', net_worth_team_0: 52000, net_worth_team_1: 48000,
       players: [pl(1007, 0), pl(1001, 0), pl(2000, 0), pl(2001, 0), pl(1002, 1), pl(2002, 1), pl(2003, 1), pl(2004, 1)] }]);
   }
+  // Partie 888 suivie par le journal du jeu : l'API la « regarde » en direct (flux SSE de lignes SQL).
+  // 1001 contre 1002 et 10 autres ; chaque joueur revient à chaque image (on envoie 2 images).
+  if (p === '/v1/matches/demo/live/query' && u.searchParams.get('match_id') === '888') {
+    const ids = [1001, 2000, 2001, 2002, 2003, 2004, 1002, 2005, 2006, 2007, 2008, 2009];
+    const rows = ids.map((id, k) => ({ m_steamID: String(76561197960265728n + BigInt(id)), m_iTeamNum: k < 6 ? 2 : 3, m_PlayerDataGlobal__m_nHeroID: 1 }));
+    rows.push({ m_steamID: 0, m_iTeamNum: 1, m_PlayerDataGlobal__m_nHeroID: 0 }); // spectateur : ignoré
+    const sse = (ev, d) => `event: ${ev}\ndata: ${typeof d === 'string' ? d : JSON.stringify(d)}\n\n`;
+    const frame = rows.map((r) => `data: ${JSON.stringify(r).replace(/"m_steamID":"(\d+)"/, '"m_steamID":$1')}\n\n`).join('');
+    return { status: 200, raw: sse('status', { message: 'Broadcast relay not ready yet' }) + frame + frame + sse('end', {}), delay: 0 };
+  }
+  // Salts du match 888 : inconnus de la base de l'API, trouvés auprès de Steam
+  if (p === '/v1/matches/888/salts') {
+    if (u.searchParams.get('disable_steam') === 'true') return { status: 404, body: { error: 'not found' }, delay: 0 };
+    return ok({ match_id: 888, cluster_id: 123, metadata_salt: 456, replay_salt: 789 });
+  }
   return ok([]); // matches/active, analytics, builds… : rien
 }
 

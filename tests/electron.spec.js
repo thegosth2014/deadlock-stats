@@ -13,12 +13,14 @@ const { defineUpdateTests } = require('./update.cases');
 
 const ROOT = path.join(__dirname, '..');
 let server, apiUrl;
+let seen = []; // requêtes reçues par l'API simulée (méthode + adresse)
 // « Dernière release GitHub » simulée (sur /gh/latest) : 404 par défaut, aucun bandeau de mise à jour
 const NO_RELEASE = { status: 404, body: { message: 'Not Found' } };
 let ghRelease = NO_RELEASE;
 
 test.beforeAll(async () => {
   server = http.createServer((req, res) => {
+    seen.push(`${req.method} ${req.url}`);
     const r = req.url === '/gh/latest' ? { delay: 0, ...ghRelease } : respond(req.url);
     setTimeout(() => {
       res.writeHead(r.status, { 'Content-Type': 'application/json' });
@@ -140,6 +142,114 @@ test.describe('Overlay — support', () => {
     expect(url).toContain('Plateforme : Windows');
     expect(await page.evaluate(() => window.dl.openSupport('mailto:autre@example.com?subject=x'))).toBe(false);
     expect(await page.evaluate(() => window.dl.openSupport('https://example.com/'))).toBe(false);
+  });
+});
+
+// Faux dossier Steam : compte 1001 (le dernier connecté), options de lancement de Deadlock « -novid »
+const STEAM64 = (id) => String(76561197960265728n + BigInt(id));
+function fakeSteam(launch = '-novid') {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deadstats-steam-'));
+  fs.mkdirSync(path.join(dir, 'config'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'config', 'loginusers.vdf'),
+    `"users"\n{\n\t"${STEAM64(1001)}"\n\t{\n\t\t"AccountName"\t\t"test"\n\t\t"MostRecent"\t\t"1"\n\t}\n}\n`);
+  const cfg = path.join(dir, 'userdata', '1001', 'config');
+  fs.mkdirSync(cfg, { recursive: true });
+  fs.writeFileSync(path.join(cfg, 'localconfig.vdf'), [
+    '"UserLocalConfigStore"', '{', '\t"Software"', '\t{', '\t\t"Valve"', '\t\t{', '\t\t\t"Steam"', '\t\t\t{',
+    '\t\t\t\t"apps"', '\t\t\t\t{', '\t\t\t\t\t"1422450"', '\t\t\t\t\t{', `\t\t\t\t\t\t"LaunchOptions"\t\t"${launch}"`, '\t\t\t\t\t}',
+    '\t\t\t\t}', '\t\t\t}', '\t\t}', '\t}', '}', ''].join('\n'));
+  const logDir = path.join(dir, 'steamapps', 'common', 'Deadlock', 'game', 'citadel');
+  fs.mkdirSync(logDir, { recursive: true });
+  return { dir, config: path.join(cfg, 'localconfig.vdf'), log: path.join(logDir, 'console.log') };
+}
+const launchOptions = (file) => /"LaunchOptions"\s+"([^"]*)"/.exec(fs.readFileSync(file, 'utf8'))[1];
+const writeSettings = (patch) => {
+  const f = path.join(state.userData, 'settings.json');
+  fs.writeFileSync(f, JSON.stringify({ ...JSON.parse(fs.readFileSync(f, 'utf8')), ...patch }));
+};
+
+test.describe('Overlay — suivi des parties par le journal du jeu (-condebug)', () => {
+  test('activer le suivi, Steam fermé : -condebug ajouté aux options de Deadlock, message d\'information ; désactiver le retire', async () => {
+    const steam = fakeSteam('-novid');
+    await state.restart({ DEADSTATS_STEAM_DIR: steam.dir, DEADSTATS_STEAM_RUNNING: '0' });
+    const { page } = state;
+    await page.locator('[data-tab="settings"]').click();
+    await expect(page.locator('#trackingStatus')).toContainText('n\'est pas dans les options de lancement');
+    await page.locator('#setLogTracking').check();
+    const info = page.locator('#infoPop');
+    await expect(info).toContainText('C\'est fait : -condebug a été ajouté');
+    await expect(info).toContainText('Rien n\'est lu dans la mémoire du jeu');
+    expect(launchOptions(steam.config)).toBe('-novid -condebug');
+    expect(fs.existsSync(steam.config + '.deadlockstats.bak')).toBe(true); // copie de sécurité
+    await expect(page.locator('#trackingStatus')).toContainText('-condebug est dans les options de lancement');
+    await info.locator('.info-ok').click();
+    await expect(info).toHaveCount(0);
+    // Décoché : on retire ce qu'on a ajouté, le reste des options ne bouge pas
+    await page.locator('#setLogTracking').uncheck();
+    await expect.poll(() => launchOptions(steam.config)).toBe('-novid');
+  });
+
+  test('Steam ouvert : rien n\'est modifié tout de suite, le message explique de fermer Steam', async () => {
+    const steam = fakeSteam('');
+    await state.restart({ DEADSTATS_STEAM_DIR: steam.dir, DEADSTATS_STEAM_RUNNING: '1' });
+    const { page } = state;
+    await page.locator('[data-tab="settings"]').click();
+    await page.locator('#setLogTracking').check();
+    await expect(page.locator('#infoPop')).toContainText('Ferme complètement Steam');
+    expect(launchOptions(steam.config)).toBe('');
+    await expect(page.locator('#trackingStatus')).toContainText('sera ajouté dès que Steam sera fermé');
+  });
+
+  test('partie lue dans le journal : les 12 joueurs dans Live, puis le match est envoyé à l\'API et son récap s\'ouvre', async () => {
+    const steam = fakeSteam('-condebug');
+    fs.writeFileSync(steam.log, [
+      '12/08 18:41:14 Loading map "dl_hideout"',
+      '12/08 18:43:36 Lobby 174254176923117753 for Match 888 created',
+      '12/08 18:43:42 OnGameStateChanged: WaitingForPlayersToJoin (2)',
+      '12/08 18:44:36 OnGameStateChanged: MatchIntro (4)',
+      '12/08 18:45:12 OnGameStateChanged: GameInProgress (7)', ''].join('\r\n'));
+    writeSettings({ logTracking: true, myAccountId: 1001, autoRecap: true, autoShowOnGame: true });
+    seen = [];
+    await state.restart({ DEADSTATS_STEAM_DIR: steam.dir, DEADSTATS_STEAM_RUNNING: '0', DEADSTATS_GAME_RUNNING: '1', DEADSTATS_SALTS_DELAY: '0' });
+    const { page } = state;
+    const view = page.locator('#liveView');
+    await expect(view).toContainText('Match 888', { timeout: 15000 });
+    await expect(view).toContainText('partie en cours');
+    await expect(view.locator('.pl')).toHaveCount(12);
+    await expect(page.locator('#matchAdvice')).toContainText('Trouvée via le journal du jeu · match 888');
+    expect(seen.some((r) => r.startsWith('GET /v1/matches/demo/live/query?match_id=888'))).toBe(true);
+    // Fin de partie : salts demandés à l'API (Steam), renvoyés à l'API, puis récap du match
+    fs.appendFileSync(steam.log, '12/08 19:14:44 OnGameStateChanged: PostGame (8)\r\n12/08 19:14:45 Lobby 174254176923117753 for Match 888 destroyed\r\n');
+    await expect(page.locator('#playerView')).toContainText('Match 888', { timeout: 15000 });
+    expect(seen).toContain('GET /v1/matches/888/salts?disable_steam=true');
+    expect(seen).toContain('GET /v1/matches/888/salts');
+    expect(seen).toContain('POST /v1/matches/salts');
+    const saved = JSON.parse(fs.readFileSync(path.join(state.userData, 'settings.json'), 'utf8'));
+    expect(saved.pendingSalts).toEqual([]);
+    expect(saved.myMatches[0]).toMatchObject({ id: 888, ingested: true });
+  });
+});
+
+test.describe('Overlay — notice des nouveautés', () => {
+  test('après une mise à jour : les nouveautés de la version s\'affichent une seule fois', async () => {
+    const version = require('../package.json').version;
+    writeSettings({ lastSeenVersion: '0.3.1' });
+    await state.restart();
+    const info = state.page.locator('#infoPop');
+    await expect(info).toContainText(`Nouveautés de la version ${version}`);
+    await expect(info).toContainText('Détail d\'un match');
+    await info.locator('.ipop-close').click();
+    await expect(info).toHaveCount(0);
+    await state.restart();
+    await state.page.waitForTimeout(1500);
+    await expect(state.page.locator('#infoPop')).toHaveCount(0);
+  });
+
+  test('première installation : pas de notice, la version est retenue', async () => {
+    await state.page.waitForTimeout(1500);
+    await expect(state.page.locator('#infoPop')).toHaveCount(0);
+    const saved = JSON.parse(fs.readFileSync(path.join(state.userData, 'settings.json'), 'utf8'));
+    expect(saved.lastSeenVersion).toBe(require('../package.json').version);
   });
 });
 

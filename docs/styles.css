@@ -293,3 +293,8 @@ h3 { margin: 4px 0 8px; font-size: 12px; text-transform: uppercase; letter-spaci
 .ok { color: var(--win); }
 
 footer { padding: 6px 12px; font-size: 10px; color: var(--muted); border-top: 1px solid var(--line); text-align: center; }
+
+/* Fenêtre d'information (suivi des parties, nouveautés) */
+.info-card .info-body .idesc { margin: 0 0 8px; }
+.info-card ul.changes { margin: 4px 0 0; padding-left: 18px; }
+.info-card ul.changes li { margin: 0 0 6px; line-height: 1.4; }

@@ -20,7 +20,7 @@ function codeKeys() {
     const src = read(f);
     for (const m of src.matchAll(/\bm?t\('((?:[^'\\]|\\.)+)'/g)) keys.add(unq(m[1]));
     // Libellés rangés dans un objet puis traduits à l'affichage : t(ITEM_SLOTS[x])…
-    for (const name of ['ITEM_SLOTS', 'ITEM_SECTIONS', 'HIDE_MODE_INFO']) {
+    for (const name of ['ITEM_SLOTS', 'ITEM_SECTIONS', 'HIDE_MODE_INFO', 'LOG_PHASES', 'TRACKING_INFO']) {
       const block = src.match(new RegExp(`const ${name} = \\{([\\s\\S]*?)\\};`));
       if (block) for (const m of block[1].matchAll(/:\s*'((?:[^'\\]|\\.)*)'/g)) keys.add(unq(m[1]));
     }

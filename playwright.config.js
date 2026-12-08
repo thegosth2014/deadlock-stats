@@ -11,6 +11,8 @@ module.exports = defineConfig({
   reporter: [['list']],
   projects: [
     { name: 'overlay', testMatch: 'electron.spec.js' },
+    // Suivi des parties par le journal du jeu (gamelog.js) : sans navigateur ni Electron
+    { name: 'unit', testMatch: 'gamelog.spec.js' },
     // Edge est déjà installé sur Windows (et sur les machines Windows de GitHub Actions) : rien à télécharger
     // Service worker bloqué : sinon page.route ne voit plus les appels simulés à l'API
     { name: 'site', testMatch: 'web.spec.js', use: { channel: 'msedge', locale: 'fr-FR', serviceWorkers: 'block' } },

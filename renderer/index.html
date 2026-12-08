@@ -99,6 +99,15 @@
         </div>
 
         <div class="card" data-desktop>
+          <h3>Suivi des parties en direct</h3>
+          <div class="muted small" style="margin-bottom:8px">
+            Deadlock Stats lit le journal que Deadlock écrit lui-même (option de lancement -condebug) pour connaître le numéro de ta partie : les 12 joueurs s'affichent dans l'onglet Live, et chaque partie terminée est ajoutée à ton historique. Rien n'est lu à l'écran ni dans la mémoire du jeu.
+          </div>
+          <label class="check"><input id="setLogTracking" type="checkbox" /> Activer le suivi des parties (ajoute -condebug à Deadlock)</label>
+          <div id="trackingStatus" class="small" style="margin:6px 0"></div>
+        </div>
+
+        <div class="card" data-desktop>
           <h3>Lecture de l'écran (adversaires)</h3>
           <div class="muted small" style="margin-bottom:8px">
             Deadlock Stats reconnaît les portraits des héros dans la barre du haut du jeu, à partir d'une capture d'écran (comme OBS). Rien n'est lu dans la mémoire du jeu. Les captures n'ont lieu qu'au début de la partie : une fois les adversaires reconnus, ils sont retenus et plus aucune capture n'est prise jusqu'à la partie suivante. Le jeu doit être en plein écran fenêtré.
