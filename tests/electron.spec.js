@@ -54,7 +54,8 @@ async function launch(userData, extraEnv = {}) {
   });
   const page = await app.firstWindow();
   await page.waitForLoadState('domcontentloaded');
-  await page.locator('#searchInput').waitFor();
+  // Présent, pas forcément visible : l'appli peut déjà avoir ouvert un autre onglet (Live quand une partie est en cours)
+  await page.locator('#searchInput').waitFor({ state: 'attached' });
   return { app, page };
 }
 
@@ -68,6 +69,7 @@ test.beforeEach(async () => {
   state = { userData, ...(await launch(userData)) };
   state.restart = async (extraEnv) => {
     await quit(state.app);
+    state.app = null; // déjà fermée : afterEach ne doit pas la refermer si le relancement échoue
     Object.assign(state, await launch(userData, extraEnv));
   };
 });
