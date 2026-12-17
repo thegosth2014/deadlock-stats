@@ -180,6 +180,29 @@ async function playersInfo(ids) {
   return { names, ranks };
 }
 
+// ---------- Mise à jour automatique des stats affichées ----------
+// Tant que la fenêtre est visible, l'onglet ouvert se remet à jour tout seul :
+// profil (nouvelle partie, rang) toutes les 2 min, tier list et builds toutes les 15 min.
+// L'onglet Live a son propre rythme (réglage « Rafraîchissement du Live »).
+const AUTO_REFRESH = { player: 120e3, heroes: 15 * 60e3, builds: 15 * 60e3 };
+const refreshedAt = {}; // onglet → heure du dernier chargement
+let playerShown = null; // profil affiché dans l'onglet Joueur : { id, sig, ui }
+let overlayHidden = false;
+function autoRefresh() {
+  if (document.hidden || overlayHidden) return;
+  const tab = document.querySelector('.tabs button.active')?.dataset.tab;
+  if (!AUTO_REFRESH[tab] || Date.now() - (refreshedAt[tab] || 0) < AUTO_REFRESH[tab]) return;
+  if (tab === 'player') {
+    if (playerShown) renderPlayer(playerShown.id, { silent: true });
+  } else if (tab === 'heroes') {
+    if ($('#heroesView').innerHTML) loadHeroStats(true);
+  } else if (tab === 'builds') {
+    if ($('#buildsView').innerHTML && Number($('#heroSelect').value)) loadBuilds(true);
+  }
+}
+setInterval(autoRefresh, 30e3);
+document.addEventListener('visibilitychange', autoRefresh);
+
 // ---------- Onglets & fenêtre ----------
 const tabHandlers = {};
 function openTab(name) {
@@ -197,6 +220,9 @@ dl.onAnim((a) => {
   sh.classList.add(a === 'in' ? 'anim-in' : 'anim-out');
 });
 dl.onState(({ hidden, mode }) => {
+  const wasHidden = overlayHidden;
+  overlayHidden = !!hidden;
+  if (wasHidden && !hidden) autoRefresh(); // de retour à l'écran : stats remises à jour si elles ont vieilli
   // En mode réduit, le bouton — sert à redéplier l'overlay
   $('#hideBtn').textContent = hidden && mode === 'mini' ? '▢' : '—';
   $('#hideBtn').title = hidden && mode === 'mini' ? t('Déplier') : t('Cacher');
@@ -232,6 +258,7 @@ $('#searchForm').addEventListener('submit', async (e) => {
   if (!q.trim()) return;
   const results = $('#searchResults');
   $('#playerView').innerHTML = '';
+  playerShown = null;
 
   const id = parseAccountId(q);
   if (id !== null) { results.innerHTML = ''; return showPlayer(id, true); }
@@ -326,10 +353,13 @@ function showPlayer(id, fresh = false) {
 // d'un profil ou d'un match qu'on a déjà quitté ne doit pas écraser l'écran actuel.
 let viewSeq = 0;
 
-async function renderPlayer(id) {
+// silent : mise à jour automatique en arrière-plan. Rien ne clignote, l'écran n'est redessiné
+// que si l'historique ou le rang a changé, et les filtres, la page et le défilement sont gardés.
+async function renderPlayer(id, { silent = false } = {}) {
   const view = $('#playerView');
   const seq = ++viewSeq;
-  loading(view);
+  if (!silent) loading(view);
+  refreshedAt.player = Date.now();
   try {
     const [profiles, rank, hist] = await Promise.all([
       dl.get(`/v1/players/steam?account_ids=${id}`).catch(() => []),
@@ -340,6 +370,13 @@ async function renderPlayer(id) {
     const p = profiles[0] || { personaname: t('Joueur {id}', { id }), avatarfull: '' };
     rememberPlayer(id, p);
     const matches = [...hist].sort((a, b) => b.start_time - a.start_time);
+    const sig = `${matches.length}:${matches[0]?.match_id}:${rank?.badge}:${p.personaname}`;
+    if (silent && playerShown?.id === id && playerShown.sig === sig) return;
+    const keep = silent && playerShown?.id === id ? {
+      fHero: view.querySelector('#fHero')?.value, fResult: view.querySelector('#fResult')?.value,
+      fMode: view.querySelector('#fMode')?.value, ...playerShown.ui, scroll: $('main').scrollTop,
+    } : null;
+    playerShown = { id, sig, ui: { shown: 30, showAllHeroes: false } };
     if (!matches.length) {
       view.innerHTML = backButton() + `<div class="msg">${t('Aucun match trouvé pour ce joueur (profil privé ?).')}</div>`;
       return bindBack(view);
@@ -417,7 +454,14 @@ async function renderPlayer(id) {
       </div>`;
 
     // --- Liste des héros ---
-    let showAllHeroes = false;
+    const ui = playerShown.ui; // retenu pour la prochaine mise à jour automatique
+    if (keep) {
+      for (const k of ['fHero', 'fResult', 'fMode']) {
+        const sel = view.querySelector('#' + k);
+        if (keep[k] && [...sel.options].some((o) => o.value === keep[k])) sel.value = keep[k];
+      }
+    }
+    let showAllHeroes = ui.showAllHeroes = !!keep?.showAllHeroes;
     const drawHeroes = () => {
       view.querySelector('#heroRows').innerHTML = (showAllHeroes ? heroRows : heroRows.slice(0, 6)).map((h) => `
         <div class="line clickable" data-hero="${h.hid}">
@@ -433,17 +477,19 @@ async function renderPlayer(id) {
       }));
     };
     view.querySelector('#moreHeroes')?.addEventListener('click', (e) => {
-      showAllHeroes = !showAllHeroes;
+      ui.showAllHeroes = showAllHeroes = !showAllHeroes;
       e.target.textContent = showAllHeroes ? t('Réduire ▴') : t('Voir tous les héros ▾');
       drawHeroes();
     });
+    if (showAllHeroes && view.querySelector('#moreHeroes')) view.querySelector('#moreHeroes').textContent = t('Réduire ▴');
     drawHeroes();
 
     // --- Historique filtrable, regroupé par mois, chargé par pages ---
     const PAGE = 30;
-    let shown = PAGE;
+    let shown = keep?.shown || PAGE;
     const isRanked = (m) => m.match_mode === 4; // 1 = non classé, 4 = classé
     const drawMatches = () => {
+      ui.shown = shown;
       const fh = Number(view.querySelector('#fHero').value) || null;
       const fr = view.querySelector('#fResult').value;
       const fm = view.querySelector('#fMode').value;
@@ -495,6 +541,7 @@ async function renderPlayer(id) {
     view.querySelector('#moreBtn').addEventListener('click', () => { shown += 50; drawMatches(); });
     view.querySelector('#allBtn').addEventListener('click', () => { shown = Infinity; drawMatches(); });
     drawMatches();
+    if (keep) $('main').scrollTop = keep.scroll;
 
     bindBack(view);
     view.querySelector('#setMeBtn')?.addEventListener('click', async () => {
@@ -512,7 +559,7 @@ async function renderPlayer(id) {
         e.target.textContent = t('Synchro impossible pour l\'instant (1 fois par heure max)');
       }
     });
-  } catch (err) { if (seq === viewSeq) fail(view, err); }
+  } catch (err) { if (seq === viewSeq && !silent) fail(view, err); }
 }
 
 // Dates dans la langue de l'interface
@@ -526,6 +573,7 @@ const monthFr = (ts) => {
 async function renderMatch(matchId, focusId) {
   const view = $('#playerView');
   const seq = ++viewSeq;
+  playerShown = null; // un match terminé ne change plus : rien à rafraîchir
   loading(view, t('Chargement du match…'));
   try {
     const md = await dl.get(`/v1/matches/${matchId}/metadata`);
@@ -831,9 +879,10 @@ function rankOptions(firstLabel) {
       .map((r) => `<option value="${r.tier}">${esc(t('{rank} et +', { rank: r.name }))}</option>`).join('');
 }
 
-async function loadHeroStats() {
+async function loadHeroStats(silent = false) {
   const view = $('#heroesView');
-  loading(view);
+  if (silent !== true) loading(view);
+  refreshedAt.heroes = Date.now();
   const tier = $('#rankFilter').value;
   const days = Number($('#periodFilter').value);
   let q = `/v1/analytics/hero-stats?min_unix_timestamp=${sinceDays(days)}`;
@@ -877,7 +926,7 @@ async function loadHeroStats() {
         openTab('builds');
         loadBuilds();
       }));
-  } catch (err) { fail(view, err); }
+  } catch (err) { if (silent !== true) fail(view, err); }
 }
 ['#rankFilter', '#periodFilter', '#sortFilter'].forEach((s) => $(s).addEventListener('change', loadHeroStats));
 
@@ -891,11 +940,12 @@ function fillHeroSelect() {
   if (cur) $('#heroSelect').value = cur;
 }
 
-async function loadBuilds() {
+async function loadBuilds(silent = false) {
   const view = $('#buildsView');
   const hid = Number($('#heroSelect').value);
   if (!hid) return;
-  loading(view);
+  if (silent !== true) loading(view);
+  refreshedAt.builds = Date.now();
   const langQ = S.buildLanguage ? `&build_language=${encodeURIComponent(S.buildLanguage)}` : '';
   try {
     const [itemStats, builds] = await Promise.all([
@@ -935,7 +985,7 @@ async function loadBuilds() {
           <div class="muted small" style="margin-top:6px">${t('Build ID {id} (recherchable en jeu)', { id: hb.hero_build_id })}</div>
         </div>`;
       }).join('') || `<div class="msg">${t('Aucun build trouvé dans cette langue.')}</div>`}`;
-  } catch (err) { fail(view, err); }
+  } catch (err) { if (silent !== true) fail(view, err); }
 }
 $('#heroSelect').addEventListener('change', () => { drawPicker(); $('#adviceView').innerHTML = ''; loadBuilds(); });
 
@@ -1389,6 +1439,8 @@ async function checkRecap() {
       lastSeenMatch = last.match_id;
       // Une partie vient de se terminer : la lecture de l'écran se réarme pour la suivante
       if (S.screenRead) dl.visionRearm('match-ended');
+      // Ton profil est ouvert : la nouvelle partie y apparaît tout de suite
+      if (playerShown?.id === myId()) renderPlayer(playerShown.id, { silent: true });
       if (!S.autoRecap) return scheduleRecap();
       dl.show();
       openTab('player');
@@ -1713,6 +1765,11 @@ dl.onMatchIngested?.(({ matchId }) => {
 // ---------- Notice des nouveautés après une mise à jour ----------
 // Une entrée par version : textes en français, anglais et allemand (les autres langues prennent l'anglais).
 const CHANGELOG = [
+  { v: '0.3.4', items: [
+    { fr: 'Les stats se mettent à jour toutes seules tant que la fenêtre est affichée : ton profil toutes les 2 minutes (une nouvelle partie apparaît sans rien toucher, tes filtres restent en place), la tier list et les builds toutes les 15 minutes.',
+      en: 'Stats now update on their own while the window is shown: your profile every 2 minutes (a new match shows up without touching anything, and your filters stay in place), the tier list and builds every 15 minutes.',
+      de: 'Die Statistiken aktualisieren sich jetzt von selbst, solange das Fenster angezeigt wird: dein Profil alle 2 Minuten (ein neues Match erscheint ohne Zutun, deine Filter bleiben erhalten), die Tier-Liste und die Builds alle 15 Minuten.' },
+  ] },
   { v: '0.3.3', items: [
     { fr: 'Suivi des parties en direct (Paramètres) : avec l\'option -condebug, ajoutée pour toi dans Steam, ta partie est trouvée sans lire l\'écran. Les 12 joueurs s\'affichent dans l\'onglet Live et chaque partie terminée arrive dans ton historique.',
       en: 'Live match tracking (Settings): with the -condebug option, added to Steam for you, your match is found without reading the screen. All 12 players show up in the Live tab and every finished match lands in your history.',

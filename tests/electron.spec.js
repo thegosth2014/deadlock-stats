@@ -17,11 +17,12 @@ let seen = []; // requêtes reçues par l'API simulée (méthode + adresse)
 // « Dernière release GitHub » simulée (sur /gh/latest) : 404 par défaut, aucun bandeau de mise à jour
 const NO_RELEASE = { status: 404, body: { message: 'Not Found' } };
 let ghRelease = NO_RELEASE;
+let override = null; // (adresse) → réponse à la place de l'API simulée, pour un test
 
 test.beforeAll(async () => {
   server = http.createServer((req, res) => {
     seen.push(`${req.method} ${req.url}`);
-    const r = req.url === '/gh/latest' ? { delay: 0, ...ghRelease } : respond(req.url);
+    const r = req.url === '/gh/latest' ? { delay: 0, ...ghRelease } : (override?.(req.url) || respond(req.url));
     setTimeout(() => {
       res.writeHead(r.status, { 'Content-Type': 'application/json' });
       res.end(r.raw !== undefined ? r.raw : JSON.stringify(r.body));
@@ -61,6 +62,7 @@ async function launch(userData, extraEnv = {}) {
 
 test.beforeEach(async () => {
   ghRelease = NO_RELEASE;
+  override = null;
   const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'deadstats-e2e-'));
   // Pas de compte Steam détecté ni de détection du jeu : l'appli ne dépend que de l'API simulée
   fs.writeFileSync(path.join(userData, 'settings.json'), JSON.stringify({
@@ -229,6 +231,75 @@ test.describe('Overlay — suivi des parties par le journal du jeu (-condebug)',
     const saved = JSON.parse(fs.readFileSync(path.join(state.userData, 'settings.json'), 'utf8'));
     expect(saved.pendingSalts).toEqual([]);
     expect(saved.myMatches[0]).toMatchObject({ id: 888, ingested: true });
+  });
+});
+
+test.describe('Overlay — mise à jour automatique des stats', () => {
+  // Le minuteur passe toutes les 30 s ; ici on fait « vieillir » l'affichage et on appelle le même contrôle
+  const tick = (page) => page.evaluate(async () => { await dl.clearCache(); Object.keys(refreshedAt).forEach((k) => (refreshedAt[k] = 0)); autoRefresh(); });
+
+  test('profil ouvert : une nouvelle partie apparaît toute seule, filtres et page gardés', async () => {
+    const { page } = state;
+    await page.locator('#searchInput').fill('1001');
+    await page.locator('#searchForm button[type="submit"], #searchForm button').first().click();
+    const view = page.locator('#playerView');
+    await expect(view.locator('.name')).toContainText('Alpha');
+    const count = Number(await view.locator('.stats-grid .stat .v').first().textContent());
+    await view.locator('#fResult').selectOption('w');
+    const rows = await view.locator('#matchList [data-match]').count();
+
+    // Rien de neuf : l'écran n'est pas redessiné (le filtre ne bouge pas, pas de « Chargement… »)
+    seen = [];
+    await tick(page);
+    await expect.poll(() => seen.some((r) => r.startsWith('GET /v1/players/1001/match-history'))).toBe(true);
+    await expect(view.locator('#fResult')).toHaveValue('w');
+
+    // Une partie gagnée de plus
+    override = (url) => {
+      if (!url.startsWith('/v1/players/1001/match-history')) return null;
+      const r = respond(url);
+      const last = [...r.body].sort((a, b) => b.start_time - a.start_time)[0];
+      return { ...r, body: [{ ...last, match_id: 990001, start_time: Math.floor(Date.now() / 1000) - 60, player_team: 0, match_result: 0, player_match_outcome: 1 }, ...r.body] };
+    };
+    await tick(page);
+    await expect(view.locator('.stats-grid .stat .v').first()).toHaveText(String(count + 1));
+    await expect(view.locator('#fResult')).toHaveValue('w');
+    await expect(view.locator('#matchList [data-match]').first()).toHaveAttribute('data-match', '990001');
+    await expect(view.locator('#matchList [data-match]')).toHaveCount(rows + 1); // gagnée : visible avec le filtre « Victoires »
+  });
+
+  test('fenêtre cachée : rien n\'est rechargé ; détail d\'un match : rien non plus', async () => {
+    const { page } = state;
+    await page.locator('#searchInput').fill('1001');
+    await page.locator('#searchForm button').first().click();
+    await expect(page.locator('#playerView .name')).toContainText('Alpha');
+    await page.evaluate(() => { overlayHidden = true; });
+    seen = [];
+    await tick(page);
+    await page.waitForTimeout(800);
+    expect(seen.filter((r) => r.includes('match-history'))).toEqual([]);
+    await page.evaluate(() => { overlayHidden = false; });
+    await page.locator('#matchList [data-match]').first().click();
+    await expect(page.locator('#playerView')).toContainText('Match');
+    seen = [];
+    await tick(page);
+    await page.waitForTimeout(800);
+    expect(seen.filter((r) => r.includes('match-history'))).toEqual([]);
+  });
+
+  test('tier list : rechargée en arrière-plan sans repasser par « Chargement… »', async () => {
+    const { page } = state;
+    let wins = 55;
+    override = (url) => (url.startsWith('/v1/analytics/hero-stats')
+      ? { status: 200, delay: 0, body: [{ hero_id: 1, matches: 100, wins, total_kills: 500, total_deaths: 400, total_assists: 600 }] } : null);
+    await page.locator('[data-tab="heroes"]').click(); // tier list chargée au lancement (avant ces chiffres)
+    await tick(page);
+    await expect(page.locator('#heroesView .line.clickable .num').first()).toHaveText(/55/);
+    wins = 61;
+    await page.evaluate(() => { window.__flash = false; new MutationObserver(() => { if (/Chargement/.test(document.querySelector('#heroesView').textContent)) window.__flash = true; }).observe(document.querySelector('#heroesView'), { childList: true, subtree: true }); });
+    await tick(page);
+    await expect(page.locator('#heroesView .line.clickable .num').first()).toHaveText(/61/);
+    expect(await page.evaluate(() => window.__flash)).toBe(false);
   });
 });
 
